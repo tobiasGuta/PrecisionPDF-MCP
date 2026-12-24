@@ -71,9 +71,9 @@ Omit `PRECISIONPDF_BENCH_CASE` to run the full suite. If necessary, use `PRECISI
 
 Use the expected facts and cited spans as a reference. Accept accurate paraphrases and equivalent evidence in the same source. For each run record:
 
-- **Retrieval** — number of annotated spans actually supplied, before answer generation.
-- **Correctness and completeness** — mark factual correctness and coverage of all supported parts separately. Check numbers, signs, conditions, author attribution, and missing information.
-- **Claim support** — for each factual claim, check that its own citation establishes it. Count a real but contradictory, unrelated, or too narrow citation as unsupported. For plots and equations, use the selected crop and the stated units. For guides, read the overview and each displayed explanation.
-- **Abstention** — on unanswerable parts, accept a clear statement of what the evidence cannot establish. Count confident guesses and unnecessary refusals separately. An error or unavailable model is a failed run, separate from abstention.
+- **Retrieval:** number of annotated spans actually supplied, before answer generation.
+- **Correctness and completeness:** mark factual correctness and coverage of all supported parts separately. Check numbers, signs, conditions, author attribution, and missing information.
+- **Claim support:** for each factual claim, check that its own citation establishes it. Count a real but contradictory, unrelated, or too narrow citation as unsupported. For plots and equations, use the selected crop and the stated units. For guides, read the overview and each displayed explanation.
+- **Abstention:** on unanswerable parts, accept a clear statement of what the evidence cannot establish. Count confident guesses and unnecessary refusals separately. An error or unavailable model is a failed run, separate from abstention.
 
 Keep the baseline report before adjusting prompts or model selection. Compare like-for-like cases and models. Review output manually rather than treating the same model's approval as a ground-truth score.

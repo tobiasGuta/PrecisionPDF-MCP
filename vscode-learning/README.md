@@ -1,6 +1,6 @@
 # PrecisionPDF Learning Mode
 
-An **optional read-only VS Code extension** for reading course PDFs and asking
+An optional read-only VS Code extension for reading course PDFs and asking
 questions about selected passages. It uses the existing PrecisionPDF Python
 installation to render pages and extract word locations. This feature does
 not alter the MCP server or any annotations.
@@ -48,11 +48,11 @@ code --install-extension precisionpdf-learning-0.8.6.vsix
 
 **Strict Source** is the default in Manual Tutoring and Guided Reading. It uses the supplied evidence for document claims and reports when the available evidence is insufficient. **Contextual Explanation** allows additional background or examples in a separate **Additional model context** section. This section is model-generated and can be wrong.
 
-In Manual Tutoring, choose the context to send and click **Ask with Copilot**. Text answers use a draft and a support review, with one extra request if Copilot returns an unreadable reply. The reader resolves the draft’s quotes to the original PDF words before review. The reviewer checks whether those words support each claim and whether the claim directly helps answer your question. If the reviewer identifies a restriction that conflicts with the claim, it must quote the limiting passage. Click a **PDF page** citation to highlight the reviewed words. Citations from OCR are marked, and the tutor indicates when it withheld a claim or sent only part of a long passage. The reader retains citation targets for its latest 50 answers within the session.
+In Manual Tutoring, choose the context to send and click **Ask with Copilot**. Text answers use a draft and a support review, with one extra request if Copilot returns an unreadable reply. The reader resolves the draft's quotes to the original PDF words before review. The reviewer checks whether those words support each claim and whether the claim directly helps answer your question. If the reviewer identifies a restriction that conflicts with the claim, it must quote the limiting passage. Click a **PDF page** citation to highlight the reviewed words. Citations from OCR are marked, and the tutor indicates when it withheld a claim or sent only part of a long passage. The reader retains citation targets for its latest 50 answers within the session.
 
-For a general question like “Explain this passage,” the tutor focuses on the selection if there is one and otherwise uses the current page. **Pinned passages only** focuses the answer on your pins. Both explanation modes can show a labeled **Hypothetical example** based on verified claims. If the example cannot be supported, the tutor can still show the explanation. When the tutor cannot verify an answer, it keeps your question in the composer so you can refine it.
+For a general question like "Explain this passage," the tutor focuses on the selection if there is one and otherwise uses the current page. **Pinned passages only** focuses the answer on your pins. Both explanation modes can show a labeled **Hypothetical example** based on verified claims. If the example cannot be supported, the tutor can still show the explanation. When the tutor cannot verify an answer, it keeps your question in the composer so you can refine it.
 
-In Guided Reading, Copilot assesses the drafted overview alongside its proposed steps and additional retrieved excerpts. Before displaying a guide, the reader checks that the reviewer identified verbatim source words for the question’s subject. Equivalent terms in the source can qualify. An overview also needs explicit support and must link to accepted direct evidence. When the overview fails that check, the guide shows verbatim excerpts or points you to the reviewed passages.
+In Guided Reading, Copilot assesses the drafted overview alongside its proposed steps and additional retrieved excerpts. Before displaying a guide, the reader checks that the reviewer identified verbatim source words for the question's subject. Equivalent terms in the source can qualify. An overview also needs explicit support and must link to accepted direct evidence. When the overview fails that check, the guide shows verbatim excerpts or points you to the reviewed passages.
 
 To compare passages, pin text from the pages you want to compare, then select **Pinned passages only**. Ask how the passages relate or whether their claims differ under the same conditions. Each pin has a **Show source** button. This scope sends the pins and your question. The tutor treats prior discussion as context in full-page mode. A tutor or Guided Reading assessment can still miss a contradiction or accept weak reasoning. Exact-word and fingerprint checks verify the cited location. Support assessments are model judgments.
 
@@ -70,18 +70,18 @@ In **Manual tutoring**, choose **Compare PDFs** under **Send to Copilot**, then 
 
 ## Explain a figure or equation
 
-Click **Explain figure / equation** and drag a box around the visual. Include its caption if it helps explain the figure. Ask about a specific label, symbol, or relationship in the tutor. After you approve, an image-capable Copilot model receives the selected crop and nearby extracted text. Click the answer’s **Image region** citation to return to the original box.
+Click **Explain figure / equation** and drag a box around the visual. Include its caption if it helps explain the figure. Ask about a specific label, symbol, or relationship in the tutor. After you approve, an image-capable Copilot model receives the selected crop and nearby extracted text. Click the answer's **Image region** citation to return to the original box.
 
 ## Listen in Guided Reading
 
 Open a guided explanation and click **Read aloud** below it. Kokoro uses the speed selected in the PDF toolbar. The supporting passage stays highlighted while the explanation plays. Automatic advancement pauses when narration starts. Switching passages stops narration. Use **Listen** in the PDF toolbar to hear the source text itself. [Kokoro setup](../experiments/KOKORO_VOICE_PROBE.md)
 
-For a section recap, run **Guided Reading** on the current outline section or a page range, then click **Listen to recap**. The reader narrates up to three reviewed explanations and highlights each source as it plays. At the end, answer the guide’s question in your own words, then click **Show evidence** to check your answer against the PDF. The recap reuses the guide and local Kokoro audio.
+For a section recap, run **Guided Reading** on the current outline section or a page range, then click **Listen to recap**. The reader narrates up to three reviewed explanations and highlights each source as it plays. At the end, answer the guide's question in your own words, then click **Show evidence** to check your answer against the PDF. The recap reuses the guide and local Kokoro audio.
 
 ## Practice while reading
 
 - **Check understanding** opens a short-answer exercise for the selected text or current page. You can also start one from a highlighted Guided Reading step. Try your answer, then **Reveal source** to check it or **Go to source** to inspect the original PDF. **Resume check** returns to the exercise after a jump.
-- **Save for review** keeps your question, answer, and source in local VS Code workspace state. **Review questions** lists the current PDF’s saved questions. **Again** schedules another attempt in ten minutes, and **Got it** increases the interval across successful reviews.
+- **Save for review** keeps your question, answer, and source in local VS Code workspace state. **Review questions** lists the current PDF's saved questions. **Again** schedules another attempt in ten minutes, and **Got it** increases the interval across successful reviews.
 - Open **Review questions** to see what is due and continue with **Review next due**. Each saved question distinguishes written attempts, source reveals, completed reviews, and **Again** / **Got it** self-ratings. Repeated **Again** ratings identify questions worth revisiting. These counts describe study activity and self-assessment.
 - Local prompts, source reveals, and retries work offline. Copilot can draft a question or assess your answer against the passage, adapting a follow-up to the gap it identifies. After feedback, try the follow-up, retry the current question, or return to the original. Feedback sends your current attempt and, if available, the previous attempt for comparison. The confirmation covers up to two requests for feedback and its support assessment.
 - Select a term or acronym and choose **Find definition** to search the PDF for likely definitions and expansions. Click a result to jump to its source.
@@ -95,7 +95,7 @@ The reader uses the configured Python environment in offline, no-sync mode. Run 
 - **The Python reader fails after an update.** Update the backend clone to the revision matching the VSIX, run `uv sync` there, and check both PrecisionPDF settings in VS Code User settings.
 - **Find or the tutor has no text.** For an image-only page, run **OCR this page**. Search reports pages without selectable text, and OCR results are reused for the current reader session.
 - **Copilot is unavailable.** Check that VS Code has access to a Copilot model. You can use **Copy prompt** to take the current source context into another chat client. Reading, local search, and self-checks work offline.
-- **A saved question’s source will not highlight.** The reader checks the PDF fingerprint and original words. You can still review the stored quotation and answer if the PDF changed. Create a new check from the updated PDF to get Copilot feedback on that source.
+- **A saved question's source will not highlight.** The reader checks the PDF fingerprint and original words. You can still review the stored quotation and answer if the PDF changed. Create a new check from the updated PDF to get Copilot feedback on that source.
 
 ## Fedora development setup
 
@@ -263,7 +263,7 @@ to the existing non-exhaustive guided explanation workflow. That workflow
 asks permission and estimates the model-request count before any extracted
 PDF text is sent to Copilot. Related passages are AI-selected supporting
 examples, **not all semantic mentions**; checking that an excerpt exists
-does not establish that every explanation is correct. A missing exact match
+does not prove the explanation is correct. A missing exact match
 is reported as zero, without made-up evidence. Previous/Next and Play/Pause
 retain the established 12-second interval. None of these functions edit a PDF.
 
@@ -289,9 +289,9 @@ explanations, not rejected or hidden broader material.
 
 This is an extra model request per guided analysis (the permission prompt
 now accounts for **evidence batches + synthesis + review**). These
-classifications are **AI judgments, not independent truth verification**;
-the underlying quote, page, word positions and PDF fingerprint remain
-locally verified as before. Always check that the explanation actually
+classifications are AI judgments; the underlying quote, page, word
+positions, and PDF fingerprint are checked locally. Always check that the
+explanation actually
 follows from the source. Exact wording searches are still entirely local,
 exhaustive within the supported full document, and require zero Copilot
 requests. The Play/Pause cadence remains 12 seconds per step; manual tutoring,
@@ -303,11 +303,11 @@ For focused Copilot questions such as **black box**, candidate passages must
 also satisfy a conservative local topicality check. It accepts a few explicit
 interpretability-related expressions, but rejects loosely related AI-industry,
 energy, climate or water paragraphs. This deterministic lexical check can
-exclude some genuine paraphrases; it is a conservative filter, **not a
-semantic-proof system**. Broader evidence additionally requires a reviewer-
+exclude some genuine paraphrases; it is a conservative lexical filter, not a
+proof of semantic relevance. Broader evidence additionally requires a reviewer-
 supplied exact quotation fragment (verified against the source) and a
 substantive connection to the requested concept. Missing, contradictory,
-or off-topic connections are rejected. **Zero broader connections is valid**,
+or off-topic connections are rejected. Zero broader connections is valid,
 and no minimum number of items is forced.
 
 The main tour shows **Direct evidence 1 of N** and optional context shows
@@ -338,11 +338,11 @@ The extension displays the assessed draft when the review endorses it and
 its evidence IDs match the direct passages. The fallback uses
 **verbatim source excerpts with page numbers** when those excerpts fit,
 or points you to the reviewed passages. Inspect the quoted evidence to
-confirm the model’s interpretation.
+confirm the model's interpretation.
 
 The direct-versus-contextual boundary is stricter for *black-box* questions.
 Saying a neural network is merely *unreliable* or *unpredictable* does not by
-itself establish that its learned mechanisms are hard to interpret. Such an
+itself mean its learned mechanisms are hard to interpret. Such an
 excerpt can only enter the optional context section with the existing
 verified quote and explicit conceptual bridge, or else it is excluded.
 The viewer labels direct passages as explanations of the asked concept and

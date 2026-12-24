@@ -1,6 +1,6 @@
-# PrecisionPDF — offline Kokoro voice experiment
+# PrecisionPDF: offline Kokoro voice experiment
 
-The CPU-only Kokoro setup powers the extension’s **Listen** and **Read aloud** controls. The standalone probe can also compare voice quality and latency. Download the voice assets during setup, then use the controls to generate speech on demand.
+The CPU-only Kokoro setup powers the extension's **Listen** and **Read aloud** controls. The standalone probe can also compare voice quality and latency. Download the voice assets during setup, then use the controls to generate speech on demand.
 
 ## Fedora setup (isolated; does not change the existing PrecisionPDF Python environment)
 
@@ -40,7 +40,7 @@ PY="$CACHE/.venv/bin/python"
 xdg-open "$CACHE/af_heart.wav"
 ```
 
-The probe uses the **same text for each voice** and reports model load time, synthesis time, generated audio duration, real-time factor, and Linux peak process RSS. It explicitly selects `CPUExecutionProvider` and limits ONNX Runtime to four inference threads by default; no CUDA installation is needed.
+The probe uses the same text for each voice and reports model load time, synthesis time, generated audio duration, real-time factor, and Linux peak process RSS. It explicitly selects `CPUExecutionProvider` and limits ONNX Runtime to four inference threads by default; no CUDA installation is needed.
 
 To try a different phrase:
 
@@ -55,7 +55,7 @@ Each output filename is protected against accidental overwrite (use `--overwrite
 
 ## Listen in Learning Mode
 
-1. Use the Kokoro setup above on the machine running the extension host. The worker loads the model and voice pack from `~/.cache/precisionpdf-kokoro` and runs with that folder’s Python environment.
+1. Use the Kokoro setup above on the machine running the extension host. The worker loads the model and voice pack from `~/.cache/precisionpdf-kokoro` and runs with that folder's Python environment.
 2. Open a PDF and click **Listen** to hear the current page. Select words first to hear only that passage.
 3. Choose 0.8×, 1×, or 1.2× before starting. Enable **Follow audio** to highlight the segment playing on the page. Use **Pause**, **Resume**, or **Stop** during playback. Navigating to another page stops narration.
 4. To hear a completed manual tutor response, click **Read aloud** under the answer. Guided Reading has the same control under the active explanation. Starting it pauses automatic advancement, and switching passages stops narration.

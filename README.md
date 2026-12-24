@@ -1,14 +1,14 @@
 # PrecisionPDF-MCP
 
-A local PDF toolkit combining a **PrecisionPDF MCP server** for reviewable PDF annotations with an optional **VS Code Learning Mode** for interactive reading, exact document search, and Copilot-assisted explanations.
+A local PDF toolkit with an MCP server for reviewable PDF annotations and an optional VS Code Learning Mode extension for reading, exact document search, and Copilot-assisted explanations.
 
-> **Current components:** the MCP annotation server and the experimental **PrecisionPDF Learning Mode v0.8.6** VS Code extension in this checkout. Learning Mode has been tested on real PDFs in VS Code. It is **not** a published VS Code Marketplace extension.
+> **Current components:** the MCP annotation server and the experimental PrecisionPDF Learning Mode v0.8.6 VS Code extension in this checkout. Learning Mode has been tested on real PDFs in VS Code. It is **not** a published VS Code Marketplace extension.
 
 ## Features
 
 - Ten MCP tools: `list_pdfs`, `read_pdf_page`, `propose_highlight`, `apply_highlight`, `list_annotations`, `render_pdf_page`, `propose_annotation_update`, `apply_annotation_update`, `propose_annotation_removal`, and `apply_annotation_removal`.
 - Match normalized full word sequences with explicit ambiguity rejection.
-- Group word positions by PDF text line to create clean colored highlights.
+- Group word positions by PDF text line to create colored highlights.
 - Yellow, blue, green, pink and orange with configurable opacity.
 - 1-based page numbering; source SHA-256 fingerprint between proposal and application.
 - Confine all PDF and image I/O to a single workspace directory (including symlink resolution).
@@ -50,9 +50,9 @@ uv run pytest
 Replace the source directory with your clone location. Open **MCP: List Servers** in VS Code and start `precisionpdf`.
 
 
-## VS Code Learning Mode — setup and use
+## VS Code Learning Mode: setup and use
 
-The optional extension lives in **[vscode-learning/](vscode-learning/)** and is separate from the MCP server. **Learning Mode is read-only:** selecting or automatically highlighting passages does **not** add annotations or modify your PDF. The [MCP tools](#mcp-tool-reference) handle persistent highlights.
+The optional extension lives in [vscode-learning/](vscode-learning/) and is separate from the MCP server. **Learning Mode is read-only:** selecting or automatically highlighting passages does **not** add annotations or modify your PDF. The [MCP tools](#mcp-tool-reference) handle persistent highlights.
 
 ### Start Learning Mode (development installation)
 
@@ -71,30 +71,30 @@ Use the local VSIX for regular reading. The **Extension Development Host** is av
 5. Open the Command Palette (**Ctrl+Shift+P**) and run **PrecisionPDF: Open Learning Mode**.
 6. Choose a PDF. The reader opens with the PDF on the left and learning tools on the right.
 
-If the extension cannot find the repository, set `precisionpdfLearning.repositoryPath` in VS Code Settings to your clone's **absolute path**. If it cannot find `uv`, set `precisionpdfLearning.uvPath` to the executable shown by `command -v uv`.
+If the extension cannot find the repository, set `precisionpdfLearning.repositoryPath` in VS Code Settings to your clone's absolute path. If it cannot find `uv`, set `precisionpdfLearning.uvPath` to the executable shown by `command -v uv`.
 
-### Manual tutoring — understand a selected passage
+### Manual tutoring: understand a selected passage
 
 1. Choose **Manual tutoring**.
 2. Drag across words in the PDF to select the text you want to discuss.
-3. Enter a question, for example, *“Explain this passage simply, with a practical example.”*
+3. Enter a question, for example, *"Explain this passage simply, with a practical example."*
 4. Click **Ask with Copilot**. VS Code may ask you to authorize this extension to use an available Copilot language model.
 5. Type follow-up questions using the composer at the bottom; **Ctrl+Enter** sends a question. Navigating pages or selecting a new passage retains the visible discussion, but changes the active evidence.
 6. Use **New discussion** to clear history, or **Clear selection** to drop only the active selection.
 
 **Copy prompt** lets you manually paste a question with page context into another chat, such as Codex or Antigravity. This is not an automatic subscription or account integration.
 
-### Guided Reading — document-wide questions and highlighted evidence
+### Guided Reading: document-wide questions and highlighted evidence
 
 1. Choose **Guided Reading**.
 2. Enter a question, then select a **Method**:
-   - **Automatic** a short term like `black box` or “Where does it mention ‘black box’?” is treated as a local exact-phrase search. Questions such as “Explain why deep learning models are called black boxes” use Copilot.
+   - **Automatic** a short term like `black box` or "Where does it mention 'black box'?" is treated as a local exact-phrase search. Questions such as "Explain why deep learning models are called black boxes" use Copilot.
    - **Exact wording · local** scan all indexed pages for occurrences of the phrase. Click a result to jump to and temporarily highlight the match. The full match count is reported, with at most 150 clickable results.
-   - **Explanation · Copilot** ask, for example, “What are the main ideas of this PDF?” or “Why are neural networks difficult to interpret?”
+   - **Explanation · Copilot** ask, for example, "What are the main ideas of this PDF?" or "Why are neural networks difficult to interpret?"
 3. Click **Find / Analyze**.
 4. For Copilot-guided analysis, inspect the estimated number of model requests and **approve** before the extension sends extracted PDF text.
-5. Read the **Answer from reviewed direct evidence** and navigate its supporting passages with **Previous**, **Next**, or **Play / Pause** (default **12 seconds per step**). Click an evidence item to navigate directly to its page.
-6. Optional **contextual examples** are shown separately, not as direct answers. After exact search, **Explore related ideas with Copilot** offers a separate non-exhaustive, AI-assisted tour.
+5. Read the **Answer from reviewed direct evidence** and navigate its supporting passages with **Previous**, **Next**, or **Play / Pause** (default 12 seconds per step). Click an evidence item to navigate directly to its page.
+6. Optional contextual examples are shown separately, not as direct answers. After exact search, **Explore related ideas with Copilot** runs a separate, non-exhaustive AI-assisted tour.
 
 **Exact wording search and AI interpretation are different:** exact search does not detect every semantic discussion of a concept, and the guided tour is not a complete inventory of relevant ideas. The reader checks document fingerprints, page positions, and exact source text before showing guided highlights, but these checks do **not** prove that an AI explanation is correct.
 
@@ -104,7 +104,7 @@ If the extension cannot find the repository, set `precisionpdfLearning.repositor
 - **AI tutoring / guided explanations:** use available GitHub Copilot models through VS Code's Language Model API; existing plan limits and quotas apply. The extension has no automatic Codex or Antigravity model integration.
 - The Python PDF-rendering bridge makes no outbound network requests. **PDF text sent to Copilot can leave your machine.** Manual tutoring, Guided Reading, and Copilot study actions request confirmation before sending source text. See [source grounding and comparison](vscode-learning/README.md#source-grounding-and-comparing-passages).
 - Use **OCR this page** for pages without selectable text. OCR requires local Tesseract language data. Password-protected PDFs are unsupported, and complex layouts can affect reading order.
-- Guided analysis can use the whole PDF, an outline section, or a page range. Each run has limits of **60 pages**, **350,000 indexed characters**, **1,600 excerpts**, and **30 analysis batches**, plus synthesis and relevance-review requests. Oversized documents are rejected rather than summarized as though fully analyzed.
+- Guided analysis can use the whole PDF, an outline section, or a page range. Each run has limits of 60 pages, 350,000 indexed characters, 1,600 excerpts, and 30 analysis batches, plus synthesis and relevance-review requests. Oversized documents are rejected rather than summarized as though fully analyzed.
 - Neither mode changes the original PDF. To **save** a highlight or change an existing one, use the separate MCP annotation tools.
 
 See the [reader guide](vscode-learning/README.md#reading-a-pdf), [figure and table navigation](vscode-learning/README.md#jump-to-a-figure-or-table), [study and review guide](vscode-learning/README.md#practice-while-reading), and [offline audio setup](experiments/KOKORO_VOICE_PROBE.md).
