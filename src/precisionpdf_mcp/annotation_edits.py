@@ -12,7 +12,7 @@ import os
 
 import pymupdf
 
-from .core import AnnotationError, COLORS, PDFWorkspace
+from .core import AnnotationError, COLORS, PDFWorkspace, fingerprint_file, verify_unchanged
 
 
 def _annotation_record(annotation: pymupdf.Annot) -> dict:
@@ -104,7 +104,8 @@ class AnnotationEditor:
             if color is None:
                 raise AnnotationError("New color is required")
             self._settings(color, opacity)
-        if self.workspace._fingerprint(source) != expected_fingerprint:
+        actual, stat_key = fingerprint_file(source)
+        if actual != expected_fingerprint:
             raise AnnotationError("File changed after proposal; propose the annotation operation again")
 
         temp: Path | None = None
@@ -150,8 +151,9 @@ class AnnotationEditor:
                             or updated["content"] != previous["content"]):
                         raise AnnotationError("Highlight geometry or content changed unexpectedly")
 
+            new_sha, _ = fingerprint_file(temp)
             # Recheck before the atomic replacement to reject edits based on stale content.
-            if self.workspace._fingerprint(source) != expected_fingerprint:
+            if not verify_unchanged(source, expected_fingerprint, stat_key):
                 raise AnnotationError("File changed during edit; refusing to overwrite")
             os.replace(temp, source)
             temp = None
@@ -166,7 +168,7 @@ class AnnotationEditor:
             "color": None if remove else color,
             "opacity": None if remove else (previous["opacity"] if opacity is None else opacity),
             "remaining_annotations": len(after),
-            "sha256": self.workspace._fingerprint(source),
+            "sha256": new_sha,
         }
 
     def apply_update(self, file: str, page: int, xref: int, expected_fingerprint: str,

@@ -90,3 +90,31 @@ def test_workspace_restriction_and_symlink(pdf_workspace, tmp_path):
     (tmp_path / "escape.pdf").symlink_to(outside)
     with pytest.raises(AnnotationError, match="outside"):
         w.path("escape.pdf")
+
+
+def test_apply_hashes_source_once_and_verify_unchanged_detects_edits(pdf_workspace, monkeypatch):
+    from precisionpdf_mcp import core
+
+    w = pdf_workspace
+    source = w.path("source.pdf")
+    proposal = w.propose("source.pdf", 1, "Neural networks")
+    calls = []
+    real_fingerprint = core.fingerprint_file
+
+    def counting_fingerprint(path):
+        calls.append(Path(path).resolve())
+        return real_fingerprint(path)
+
+    monkeypatch.setattr(core, "fingerprint_file", counting_fingerprint)
+    result = w.apply("source.pdf", "once-annotated.pdf", 1, "Neural networks", proposal["fingerprint"])
+    assert calls.count(source.resolve()) == 1
+    assert result["sha256"] == real_fingerprint(w.path("once-annotated.pdf"))[0]
+
+    sha, stat_key = real_fingerprint(source)
+    assert core.verify_unchanged(source, sha, stat_key) is True
+    with pymupdf.open(source) as doc:
+        doc[0].insert_text((50, 200), "Modified content.")
+        modified = source.with_name("modified.pdf")
+        doc.save(modified)
+    modified.replace(source)
+    assert core.verify_unchanged(source, sha, stat_key) is False

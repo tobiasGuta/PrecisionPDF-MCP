@@ -2,6 +2,7 @@
 
 const { randomUUID } = require("node:crypto");
 const { readModelJson } = require("./guide");
+const { quoteOffset } = require("./relevance");
 
 const DAY = 86400000;
 const INTERVALS = [1, 3, 7, 14, 30];
@@ -31,10 +32,17 @@ function parseFeedback(raw, source) {
   const comment = text("comment", 900);
   const evidence = text("evidence", 450);
   if (!comment) throw new Error("Copilot did not return usable feedback.");
-  if (!evidence || !source.quote.includes(evidence)) {
+  const words = String(source?.quote || "").trim().split(/\s+/).filter(Boolean);
+  const needle = evidence.split(/\s+/).filter(Boolean);
+  const exact = needle.length ? quoteOffset(words, needle) : undefined;
+  const offset = needle.length && exact === undefined ? quoteOffset(words, needle, true) : exact;
+  if (!needle.length || offset === undefined) {
     return { comment: "Copilot did not provide a verifiable excerpt for this feedback. Review the source and try again." };
   }
-  return { comment, evidence, followUp: text("followUp", 600) };
+  const verified = source.quote.includes(evidence)
+    ? evidence
+    : (Number.isInteger(offset) ? words.slice(offset, offset + needle.length).join(" ") : evidence);
+  return { comment, evidence: verified, followUp: text("followUp", 600) };
 }
 
 function recordAttempt(card, message) {

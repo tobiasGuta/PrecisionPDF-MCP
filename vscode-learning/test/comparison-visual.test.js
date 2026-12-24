@@ -52,3 +52,19 @@ test("repeated boilerplate cannot consume all comparison slots for one PDF", () 
   const { sources } = comparisonSources([doc], "What are the study eligibility rules?");
   assert.deepEqual(sources.map(s => s.page), [1, 6]);
 });
+
+test("BM25 ranks rare distinguishing terms above repeated common domain words", () => {
+  const toWords = text => text.split(" ").map(word => [word, 0, 0]);
+  const commonPages = Array.from({ length: 8 }, (_, idx) =>
+    toWords(`Model training system report section ${idx} discusses data quality.`)
+  );
+  const rarePage = toWords("The calibration protocol reduced overfitting under drift.");
+  const doc = {
+    label: "study.pdf",
+    target: { filename: "study.pdf" },
+    version: "test",
+    index: { sha256: "study.pdf", word_pages: [...commonPages, rarePage], skipped_pages: [] }
+  };
+  const { sources } = comparisonSources([doc], "model training overfitting");
+  assert.equal(sources[0].page, 9);
+});

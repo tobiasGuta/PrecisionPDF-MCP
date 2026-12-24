@@ -141,3 +141,26 @@ def test_columns_share_word_order_across_reader_find_and_guide(tmp_path):
     assert search["skipped_pages"] == guide["skipped_pages"] == [2]
     assert " ".join(word[4] for word in reader["words"]) == "Left column continues here. Right column continues there."
     assert [word[4] for word in reader["words"]] == [word[0] for word in search["word_pages"][0]]
+
+
+def test_nested_same_page_and_out_of_order_bookmarks_preserve_hierarchy(tmp_path):
+    source = tmp_path / "outline.pdf"
+    with pymupdf.open() as doc:
+        doc.new_page().insert_text((50, 80), "Introduction and overview.")
+        doc.new_page().insert_text((50, 80), "Detailed methods.")
+        doc.set_toc([
+            [1, "Chapter 1", 1],
+            [2, "1.1 Intro", 1],
+            [1, "Appendix", 2],
+            [2, "A.1 Notes", 1],
+        ])
+        doc.save(source)
+    indexed = build_guided_index(str(tmp_path), source.name)
+    assert [(s["level"], s["title"], s["page"]) for s in indexed["sections"]] == [
+        (1, "Chapter 1", 1),
+        (2, "1.1 Intro", 1),
+        (1, "Appendix", 2),
+        (2, "A.1 Notes", 1),
+    ]
+    assert indexed["excerpts"][0]["section"] == "Appendix / A.1 Notes"
+    assert indexed["excerpts"][1]["section"] == "Appendix"

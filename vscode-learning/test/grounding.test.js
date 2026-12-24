@@ -196,6 +196,27 @@ test("quote matching keeps signs, units and internal punctuation and rejects amb
   assert.equal(answer.claims[0].sources[0].start_word, 6);
 });
 
+test("quote matching folds Unicode dashes, soft hyphens, and curly apostrophes without losing signs or units", async () => {
+  const quote = "The long\u00adterm model\u2019s trade\u2013off changed by -2.5 mg.";
+  const sources = [{ id: "s1", page: 1, start_word: 0, end_word: 7, quote }];
+  const model = mock({ claims: [{
+    text: "The trade-off changed by -2.5 mg.", sources: ["s1"],
+    anchors: [{ sourceId: "s1", quote: "longterm model's trade-off changed by -2.5 mg." }]
+  }] }, { reviews: [supported(1)] });
+  const answer = await groundedAnswer({ sources, ...model });
+  assert.equal(answer.claims[0].sources[0].quote, "long\u00adterm model\u2019s trade\u2013off changed by -2.5 mg.");
+  for (const invalid of [
+    "longterm model's trade-off changed by 2.5 mg.",
+    "longterm model's trade-off changed by -2.5 mcg."
+  ]) {
+    const strictModel = mock({ claims: [{ text: "A claim.", sources: ["s1"],
+      anchors: [{ sourceId: "s1", quote: invalid }] }] });
+    const rejected = await groundedAnswer({ sources, ...strictModel });
+    assert.equal(rejected.text, UNVERIFIED);
+    assert.equal(strictModel.prompts.length, 1);
+  }
+});
+
 test("a supported negative answer survives while a cited but irrelevant claim is dropped", async () => {
   const question = "Does the archive open on Saturdays?";
   const quote = "The archive only opens on weekdays. Storage is on the second floor.";

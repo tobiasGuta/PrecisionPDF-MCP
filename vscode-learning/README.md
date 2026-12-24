@@ -11,7 +11,7 @@ not alter the MCP server or any annotations.
 2. Set up the matching Python backend in a terminal. Replace the tag below if you downloaded a different version.
 
    ```bash
-   git clone --branch v0.8.2 https://github.com/tobiasGuta/PrecisionPDF-MCP.git
+   git clone --branch v0.8.6 https://github.com/tobiasGuta/PrecisionPDF-MCP.git
    cd PrecisionPDF-MCP
    uv sync
    ```
@@ -66,7 +66,7 @@ Caption lookup relies on selectable text. If a caption is embedded in a scanned 
 
 ## Compare PDFs
 
-In **Manual tutoring**, choose **Compare PDFs** under **Send to Copilot**, then **Choose PDFs**. Select two to four files from your open workspace and ask a question using terms from the readings. The reader searches their selectable text locally and shows how many excerpts it found for each file. Approving the request sends up to five matching excerpts per PDF and your question to Copilot for drafting and source review. Click a citation to open the referenced PDF and highlight the supporting words. A low match count can mean the readings use different wording or contain scanned pages.
+In **Manual tutoring**, choose **Compare PDFs** under **Send to Copilot**, then **Choose PDFs**. Select two to four files from your open workspace and ask a question using terms from the readings. The reader searches their selectable text locally and ranks matching excerpts with BM25 across the chosen PDFs so distinctive terms weigh more than repeated boilerplate. It shows how many excerpts it found for each file. Approving the request sends up to five matching excerpts per PDF and your question to Copilot for drafting and source review. Click a citation to open the referenced PDF and highlight the supporting words. A low match count can mean the readings use different wording or contain scanned pages.
 
 ## Explain a figure or equation
 
@@ -107,7 +107,7 @@ The extension uses the VS Code Language Model API with the Copilot vendor. In-pa
 
 ## Tests
 
-Run `uv run pytest -q` from the repository root and
+Run `uv sync` once to install the Python environment and `pytest` (via `[dependency-groups]`), then run `uv run pytest -q` from the repository root and
 `npm test` from `vscode-learning/` (Node.js 20+; no npm install needed).
 A manual VS Code Extension Development Host test is still required for the
 webview, word selection, and actual Copilot access.
@@ -124,7 +124,7 @@ check before comparing live Copilot answers.
 
 ## Release history
 
-- **v0.8.6** recovers citations affected by misencoded letters in the PDF text layer and retries once when Copilot returns an unreadable tutoring reply.
+- **v0.8.6** keeps the local Kokoro worker warm between narration requests with a 3-minute idle timeout, switches multi-PDF comparison retrieval to BM25, folds Unicode dashes, soft hyphens, and curly quotes consistently in citation and study-feedback matching, preserves nested PDF outline order and hierarchical section labels, reduces repeated full-PDF SHA-256 hashing across Python calls, moves tutor logic into `tutor_controller.js` and `media/tutor-viewer.js`, recovers citations affected by misencoded letters in the PDF text layer, and retries once when Copilot returns an unreadable tutoring reply.
 - **v0.8.3** adds Strict Source explanations with clickable evidence, cross-PDF comparison, figure and equation explanations, guided audio recaps, and more detailed practice and review.
 - **v0.8.2** adds local figure and table navigation with return-to-position.
 - **v0.8.1** adds offline Read Aloud to Guided Reading explanations.

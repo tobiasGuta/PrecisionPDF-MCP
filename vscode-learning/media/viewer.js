@@ -19,15 +19,12 @@ let selectedStart = -1;
 let selectedEnd = -1;
 let dragging = false;
 let answering = false;
-let answerText = "";
-let activeAnswer = null;
 let currentContext = "";
 let loading = true;
 let zoom = 0;
 let sections = [];
 let locations = [];
 let restoreScroll = null;
-let turnFailed = false;
 let positionTimer;
 let referencePending = false;
 let referenceOrigin = null;
@@ -36,6 +33,15 @@ let regionStart = null;
 let region = null;
 let recap = null;
 let recapIndex = 0;
+const tutorUI = globalThis.setupPrecisionPDFTutor({
+  el, speechUI, remember, host,
+  isLocked: () => loading || answering,
+  setControls: () => setControls(),
+  onClearContext: preserveSelection => {
+    if (!preserveSelection) currentContext = "";
+    updateComposerContext();
+  },
+});
 
 function requestSource() {
   return { page: page?.page, fingerprint: page?.sha256,
@@ -97,9 +103,10 @@ function followSpeech(span) {
 function guideScope() {
   if (el("guideScope").value === "range") return { start: el("guideFirst").value, end: el("guideLast").value };
   if (el("guideScope").value !== "section" || !page) return {};
-  const current = sections.findLast(item => item.page <= page.page);
-  if (!current) return { start: page.page, end: page.page };
-  const next = sections.find(item => item.page > current.page && item.level <= current.level);
+  const currentIndex = sections.findLastIndex(item => item.page <= page.page);
+  if (currentIndex === -1) return { start: page.page, end: page.page };
+  const current = sections[currentIndex];
+  const next = sections.slice(currentIndex + 1).find(item => item.page > current.page && item.level <= current.level);
   return { start: current.page, end: next ? next.page - 1 : page.pages };
 }
 
@@ -548,60 +555,6 @@ window.addEventListener("keydown", event => {
   if (event.key === "ArrowRight") { event.preventDefault(); navigate(1); }
 });
 
-function clearThread(reason, preserveSelection = false) {
-  speechUI.clear();
-  el("thread").replaceChildren();
-  answerText = "";
-  activeAnswer = null;
-  el("threadStatus").textContent = reason || "";
-  el("threadEmpty").hidden = false;
-  setControls();
-  if (!preserveSelection) currentContext = "";
-  updateComposerContext();
-}
-
-function beginTurn(message) {
-  const card = document.createElement("article");
-  card.className = "turn";
-  const label = document.createElement("div");
-  label.className = "turn-label";
-  label.textContent = "You · page " + message.page;
-  const question = document.createElement("p");
-  question.className = "turn-question";
-  question.textContent = message.question;
-  const evidence = document.createElement("p");
-  evidence.className = "turn-source";
-  evidence.textContent = message.passage ?
-    "Passage: “" + message.passage.slice(0, 160) + (message.passage.length > 160 ? "…" : "") + "”" :
-    message.scope === "pins" ? "Using pinned passages" :
-      message.scope === "comparison" ? "Comparing selected PDFs" :
-        message.scope === "visual" ? "Using selected image region" : "Using page context";
-  const answerLabel = document.createElement("div");
-  answerLabel.className = "turn-label tutor-label";
-  answerLabel.textContent = "Copilot";
-  const answer = document.createElement("div");
-  answer.className = "turn-answer";
-  answer.textContent = "Thinking…";
-  card.append(label, question, evidence, answerLabel, answer, speechUI.createControls(message.turnId));
-  el("thread").appendChild(card);
-  el("threadEmpty").hidden = true;
-  el("threadStatus").textContent = "";
-  activeAnswer = answer;
-  answerText = "";
-  const scroller = el("tutorScroll");
-  scroller.scrollTop = scroller.scrollHeight;
-}
-
-// Do not re-render the entire page while streaming a response.
-function updateAnswer() {
-  if (!activeAnswer) return;
-  const scroller = el("tutorScroll");
-  const nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 140;
-  globalThis.PrecisionPDFMarkdown.renderMarkdown(activeAnswer, answerText);
-  // Follow a streaming answer only when the reader is already near the bottom.
-  if (nearBottom) scroller.scrollTop = scroller.scrollHeight;
-}
-
 el("guidedMode").addEventListener("click", () => speechUI.stop());
 el("listenFollow").addEventListener("change", () => {
   if (!el("listenFollow").checked) clearHighlight("spoken");
@@ -624,7 +577,7 @@ el("ask").addEventListener("click", () => {
   const question = el("question").value.trim();
   if (!question) { el("threadStatus").textContent = "Enter a question first."; return; }
   answering = true;
-  turnFailed = false;
+  tutorUI.resetTurnState();
   el("question").readOnly = true;
   el("stopAsk").hidden = false;
   setControls();
@@ -647,12 +600,12 @@ el("copy").addEventListener("click", () => {
 el("stopAsk").addEventListener("click", () => host.postMessage({ type: "cancelAsk" }));
 
 function finishTurn(success) {
-  answering = false;
-  el("stopAsk").hidden = true;
-  el("question").readOnly = false;
-  if (success) el("question").value = "";
-  activeAnswer = null;
-  setControls();
+  tutorUI.finishTurn(success, () => {
+    answering = false;
+    el("stopAsk").hidden = true;
+    el("question").readOnly = false;
+    setControls();
+  });
 }
 
 window.addEventListener("message", (event) => {
@@ -746,102 +699,31 @@ window.addEventListener("message", (event) => {
     guidedUI.clearResults();
     findUI.reset("Page text changed. Search again.");
   } else if (message.type === "pins") {
-    el("pins").replaceChildren(...message.pins.map((pin, number) => {
-      const card = document.createElement("p");
-      card.textContent = "PDF page " + pin.page + (pin.ocr ? " (OCR)" : "") + " · " + pin.quote.slice(0, 180) + " ";
-      const remove = document.createElement("button");
-      remove.textContent = "Remove pin";
-      remove.addEventListener("click", () => host.postMessage({ type: "unpin", number }));
-      const go = document.createElement("button");
-      go.textContent = "Show source";
-      go.addEventListener("click", () => {
-        if (loading || answering) return;
-        remember();
-        host.postMessage({ type: "pinGoto", number, zoom });
-      });
-      card.append(go, remove);
-      return card;
-    }));
+    tutorUI.renderPins(message.pins);
   } else if (message.type === "evidence-source") {
     highlight(message, "found");
   } else if (message.type === "tutor-reviewing") {
-    if (activeAnswer) activeAnswer.textContent = "Checking which claims the supplied passages support…";
+    tutorUI.setReviewing();
   } else if (message.type === "tutor-answer") {
-    if (!activeAnswer) return;
-    answerText = message.text;
-    activeAnswer.replaceChildren();
-    if (message.notice) {
-      const note = document.createElement("p");
-      note.textContent = message.notice;
-      activeAnswer.appendChild(note);
-    }
-    for (const claim of message.claims) {
-      const paragraph = document.createElement("p");
-      paragraph.textContent = claim.text + " ";
-      for (const source of claim.sources) {
-        const button = document.createElement("button");
-        button.textContent = (source.document ? source.document + " · " : "") +
-          "PDF page " + source.page + (source.region ? " · Image region" : source.ocr ? " · OCR" : "");
-        if (source.quote) button.title = source.quote;
-        button.addEventListener("click", () => {
-          if (loading || answering) return;
-          remember();
-          host.postMessage({ type: "tutorSource", turnId: message.turnId, id: source.id, zoom });
-        });
-        paragraph.appendChild(button);
-      }
-      activeAnswer.appendChild(paragraph);
-    }
-    if (message.coverage?.length) {
-      const coverage = document.createElement("p");
-      coverage.className = "hint";
-      coverage.textContent = "Local retrieval · " + message.coverage.join(" · ");
-      activeAnswer.appendChild(coverage);
-    }
-    if (message.limited || message.truncated) {
-      const note = document.createElement("p");
-      note.className = "hint";
-      note.textContent = [
-        message.limited ? "Some drafted claims lacked sufficient support and were omitted." : "",
-        message.truncated ? "Some source text was shortened before review." : ""
-      ].filter(Boolean).join(" ");
-      activeAnswer.appendChild(note);
-    }
-    for (const [label, text] of [["Hypothetical example", message.example], ["Additional model context", message.context]]) {
-      if (!text) continue;
-      const heading = document.createElement("h3");
-      heading.textContent = label;
-      const paragraph = document.createElement("p");
-      paragraph.textContent = text;
-      activeAnswer.append(heading, paragraph);
-    }
+    tutorUI.renderAnswer(message);
   } else if (message.type === "reader-notice") {
     el("notice").textContent = message.message;
   } else if (message.type === "thread-reset") {
-    clearThread(message.reason, message.preserveSelection === true);
+    tutorUI.clearThread(message.reason, message.preserveSelection === true);
   } else if (message.type === "context-updated") {
     updateComposerContext();
   } else if (message.type === "thinking") {
-    beginTurn(message);
+    tutorUI.beginTurn(message);
   } else if (message.type === "chunk") {
-    answerText += String(message.text || "");
-    updateAnswer();
+    tutorUI.appendChunk(message.text);
   } else if (message.type === "done") {
     speechUI.complete(message.turnId, message.speechAvailable === true);
-    if (activeAnswer && !answerText && !turnFailed) activeAnswer.textContent = "No explanation was returned.";
-    finishTurn(message.success && !turnFailed);
+    finishTurn(message.success);
   } else if (message.type === "tutor-rejected") {
     el("threadStatus").textContent = message.message;
     finishTurn(false);
   } else if (message.type === "tutor-error") {
-    turnFailed = true;
-    if (activeAnswer) {
-      if (!answerText) activeAnswer.textContent = "";
-      const error = document.createElement("p");
-      error.className = "error";
-      error.textContent = message.message;
-      activeAnswer.appendChild(error);
-    }
+    tutorUI.renderError(message.message);
   } else if (message.type === "copied") {
     el("threadStatus").textContent = "Copied to clipboard.";
   }

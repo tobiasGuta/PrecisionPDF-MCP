@@ -14,8 +14,8 @@ import sys
 
 import pymupdf
 
-from .core import AnnotationError, PDFWorkspace
-from .guided_index import file_sha256, _bookmarks
+from .core import AnnotationError, PDFWorkspace, fingerprint_file, verify_unchanged
+from .guided_index import _bookmarks
 from .reader_text import read_words, display_box
 
 
@@ -40,7 +40,7 @@ def _internal_links(page, page_count):
 def read_learning_page(root: str, filename: str, number: int, ocr_language=None, zoom=1.5, *, outline=False, cached=None) -> dict:
     workspace = PDFWorkspace(root)
     path = workspace.path(filename)
-    fingerprint = file_sha256(path)
+    fingerprint, stat_key = fingerprint_file(path)
     with pymupdf.open(path) as document:
         if document.needs_pass:
             raise AnnotationError("Encrypted PDFs are not supported in Learning Mode")
@@ -58,7 +58,7 @@ def read_learning_page(root: str, filename: str, number: int, ocr_language=None,
         preview = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale),
                                  alpha=False, annots=True).tobytes("png")
         text = " ".join(str(word[4]) for word in words)
-        if file_sha256(path) != fingerprint:
+        if not verify_unchanged(path, fingerprint, stat_key):
             raise AnnotationError("PDF changed while rendering. Try again.")
         return {
             "file": str(path.relative_to(workspace.root)),
@@ -81,7 +81,7 @@ def read_learning_page(root: str, filename: str, number: int, ocr_language=None,
 def read_learning_region(root, filename, number, region):
     workspace = PDFWorkspace(root)
     path = workspace.path(filename)
-    fingerprint = file_sha256(path)
+    fingerprint, stat_key = fingerprint_file(path)
     x0, y0, x1, y1 = region
     if not (0 <= x0 < x1 <= 1 and 0 <= y0 < y1 <= 1):
         raise AnnotationError("Select a region inside the PDF page")
@@ -96,7 +96,7 @@ def read_learning_region(root, filename, number, region):
             raise AnnotationError("Select a larger region")
         scale = min(3, 1600 / max(clip.width, clip.height))
         preview = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), clip=clip, alpha=False).tobytes("png")
-        if file_sha256(path) != fingerprint:
+        if not verify_unchanged(path, fingerprint, stat_key):
             raise AnnotationError("PDF changed while rendering the region")
     return {"sha256": fingerprint, "png_base64": base64.b64encode(preview).decode("ascii")}
 

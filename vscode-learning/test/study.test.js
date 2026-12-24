@@ -80,6 +80,21 @@ test("study feedback omits unsupported excerpts and rejects malformed responses"
   assert.throws(() => parseFeedback("invalid", source), /structured/);
 });
 
+test("study feedback matches whitespace and typography variants while rejecting substrings", () => {
+  const { parseFeedback } = require("../study");
+  const source = { quote: "The model\u2019s  long\u2013term\nresult trained slowly." };
+  const matched = parseFeedback(
+    '{"comment":"Check the span.","evidence":"model\'s long-term result","followUp":"Why?"}',
+    source
+  );
+  assert.equal(matched.evidence, "model\u2019s long\u2013term result");
+  const partial = parseFeedback(
+    '{"comment":"Mentions rain.","evidence":"rain","followUp":"When?"}',
+    source
+  );
+  assert.equal(partial.evidence, undefined);
+});
+
 test("study feedback checks consent and the source before asking the model", async () => {
   const messages = [];
   let approved;

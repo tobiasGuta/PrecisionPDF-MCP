@@ -60,7 +60,7 @@ Each output filename is protected against accidental overwrite (use `--overwrite
 3. Choose 0.8×, 1×, or 1.2× before starting. Enable **Follow audio** to highlight the segment playing on the page. Use **Pause**, **Resume**, or **Stop** during playback. Navigating to another page stops narration.
 4. To hear a completed manual tutor response, click **Read aloud** under the answer. Guided Reading has the same control under the active explanation. Starting it pauses automatic advancement, and switching passages stops narration.
 
-The extension uses the English `af_heart` voice on CPU. Kokoro synthesizes audio locally and streams chunks to the webview in memory. This action uses no Copilot requests. PDF narration supports up to 24,000 characters per page and 3,500 per selection. Tutor and guide narration support up to 3,500 characters after plain-text conversion. Scanned pages need OCR before their text can be narrated.
+The extension uses the English `af_heart` voice on CPU. Kokoro synthesizes audio locally and streams chunks to the webview in memory. This action uses no Copilot requests. Learning Mode keeps one Kokoro worker process warm between requests to avoid reloading the model on each click, and stops it after 3 minutes of inactivity or when the reader panel closes. PDF narration supports up to 24,000 characters per page and 3,500 per selection. Tutor and guide narration support up to 3,500 characters after plain-text conversion. Scanned pages need OCR before their text can be narrated.
 
 If speech fails to start, check that the Python environment, model, and voice files exist at the setup paths above and that VS Code points to the matching backend clone. The standalone voice probe can verify the installation independently of VS Code.
 

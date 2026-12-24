@@ -100,3 +100,20 @@ def test_visual_region_contains_only_the_selected_display_area(tmp_path, rotatio
     assert pixmap.width <= 91 and pixmap.height <= 91
     with pytest.raises(AnnotationError, match="inside"):
         read_learning_region(str(tmp_path), filename, 1, (0, 0, 1.1, 1))
+
+
+def test_read_learning_page_hashes_unchanged_pdf_once(document, monkeypatch):
+    from precisionpdf_mcp import core, reader_bridge
+
+    calls = []
+    real_fingerprint = core.fingerprint_file
+
+    def counting_fingerprint(path):
+        calls.append(path)
+        return real_fingerprint(path)
+
+    monkeypatch.setattr(reader_bridge, "fingerprint_file", counting_fingerprint)
+    monkeypatch.setattr(core, "fingerprint_file", counting_fingerprint)
+    page = read_learning_page(str(document.parent), document.name, 1)
+    assert len(calls) == 1
+    assert page["sha256"] == real_fingerprint(document)[0]

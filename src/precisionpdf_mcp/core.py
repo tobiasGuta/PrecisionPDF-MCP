@@ -37,6 +37,35 @@ def _tokens(text: str) -> list[str]:
     return [token.casefold() for token in TOKEN_RE.findall(normalized)]
 
 
+def _file_stat_key(stat_result: os.stat_result) -> tuple[int, int, int, int, int]:
+    return (
+        stat_result.st_dev,
+        stat_result.st_ino,
+        stat_result.st_size,
+        stat_result.st_mtime_ns,
+        stat_result.st_ctime_ns,
+    )
+
+
+def fingerprint_file(path: Path) -> tuple[str, tuple[int, int, int, int, int]]:
+    h = sha256()
+    with path.open("rb") as f:
+        stat_key = _file_stat_key(os.fstat(f.fileno()))
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest(), stat_key
+
+
+def verify_unchanged(path: Path, expected_sha: str, expected_stat: tuple[int, int, int, int, int]) -> bool:
+    try:
+        if _file_stat_key(path.stat()) == expected_stat:
+            return True
+        actual_sha, _ = fingerprint_file(path)
+        return actual_sha == expected_sha
+    except OSError:
+        return False
+
+
 @dataclass(frozen=True)
 class Word:
     index: int
@@ -78,11 +107,7 @@ class PDFWorkspace:
         return {"root": str(self.root), "pdfs": documents, "truncated": len(documents) >= 200}
 
     def _fingerprint(self, path: Path) -> str:
-        h = sha256()
-        with path.open("rb") as f:
-            for chunk in iter(lambda: f.read(1024 * 1024), b""):
-                h.update(chunk)
-        return h.hexdigest()
+        return fingerprint_file(path)[0]
 
     def inspect(self, name: str, page_number: int = 1, max_chars: int = 12000) -> dict:
         path = self.path(name)
@@ -147,23 +172,31 @@ class PDFWorkspace:
                 round(max(w.rect[2] for w in words), 3),
                 round(max(w.rect[3] for w in words), 3)]
 
+    @classmethod
+    def _resolve_match(cls, doc: pymupdf.Document, page_number: int, quote: str,
+                       occurrence: int | None = None) -> tuple[list[Word], list[list[float]], int, int]:
+        cls._check_page(doc, page_number)
+        matches = cls._matches(doc[page_number - 1], quote)
+        if not matches:
+            raise AnnotationError("No exact normalized word-sequence match; no highlight proposed")
+        if occurrence is None and len(matches) > 1:
+            raise AnnotationError(f"Ambiguous quote: {len(matches)} matches; provide 1-based occurrence")
+        idx = (occurrence if occurrence is not None else 1) - 1
+        if idx < 0 or idx >= len(matches):
+            raise AnnotationError(f"Occurrence must be between 1 and {len(matches)}")
+        selected, rects = matches[idx]
+        return selected, rects, len(matches), idx + 1
+
     def propose(self, name: str, page_number: int, quote: str, occurrence: int | None = None) -> dict:
         source = self.path(name)
         with pymupdf.open(source) as doc:
-            self._check_page(doc, page_number)
-            matches = self._matches(doc[page_number - 1], quote)
-            if not matches:
-                raise AnnotationError("No exact normalized word-sequence match; no highlight proposed")
-            if occurrence is None and len(matches) > 1:
-                raise AnnotationError(f"Ambiguous quote: {len(matches)} matches; provide 1-based occurrence")
-            idx = (occurrence if occurrence is not None else 1) - 1
-            if idx < 0 or idx >= len(matches):
-                raise AnnotationError(f"Occurrence must be between 1 and {len(matches)}")
-            selected, rects = matches[idx]
+            selected, rects, match_count, resolved_occurrence = self._resolve_match(
+                doc, page_number, quote, occurrence
+            )
             return {"file": str(source.relative_to(self.root)), "fingerprint": self._fingerprint(source),
                     "page": page_number, "requested_quote": quote,
                     "matched_words": " ".join(w.text for w in selected),
-                    "match_count": len(matches), "occurrence": idx + 1,
+                    "match_count": match_count, "occurrence": resolved_occurrence,
                     "quads": len(rects), "rectangles": rects,
                     "note": "Proposal only; no file has been modified. Review the matched text before applying."}
 
@@ -176,7 +209,7 @@ class PDFWorkspace:
             raise AnnotationError(f"Color must be one of: {', '.join(COLORS)}")
         if not 0.1 <= opacity <= 0.7:
             raise AnnotationError("Opacity must be between 0.1 and 0.7")
-        actual = self._fingerprint(source)
+        actual, stat_key = fingerprint_file(source)
         if actual != expected_fingerprint:
             raise AnnotationError("File changed after proposal; re-run propose_highlight")
         if dest == source:
@@ -184,18 +217,17 @@ class PDFWorkspace:
                 raise AnnotationError("In-place writes require an *-annotated.pdf input and explicit opt-in")
         elif dest.exists():
             raise AnnotationError("Output already exists; choose a new name or explicitly update an -annotated copy")
-        proposal = self.propose(name, page_number, quote, occurrence)
-        if proposal["fingerprint"] != actual:
-            raise AnnotationError("Source changed during proposal")
         with pymupdf.open(source) as doc:
+            selected, raw_rects, _, _ = self._resolve_match(doc, page_number, quote, occurrence)
+            matched_words = " ".join(w.text for w in selected)
             page = doc[page_number - 1]
-            rects = [pymupdf.Rect(*r) for r in proposal["rectangles"]]
+            rects = [pymupdf.Rect(*r) for r in raw_rects]
             annot = page.add_highlight_annot(rects)
             if annot is None:
                 raise AnnotationError("PDF engine failed to create annotation")
             annot.set_colors(stroke=COLORS[color])
             annot.set_opacity(opacity)
-            annot.set_info(content=f"PrecisionPDF: {proposal['matched_words']}")
+            annot.set_info(content=f"PrecisionPDF: {matched_words}")
             annot.update()
             before = sum(1 for p in doc for _ in (p.annots() or []))
             fd, temp_name = tempfile.mkstemp(prefix=".precisionpdf-", suffix=".pdf", dir=dest.parent)
@@ -207,6 +239,9 @@ class PDFWorkspace:
                     after = sum(1 for p in verification for _ in (p.annots() or []))
                     if after != before:
                         raise AnnotationError("Annotation count mismatch after save")
+                dest_sha, _ = fingerprint_file(tmp)
+                if not verify_unchanged(source, actual, stat_key):
+                    raise AnnotationError("Source changed during apply; re-run propose_highlight")
                 # In-place annotated-copy updates are atomic replacements.
                 # Brand-new outputs use an atomic hard link (O_EXCL equivalent)
                 # so a racing writer cannot cause a silent overwrite.
@@ -219,9 +254,9 @@ class PDFWorkspace:
                         raise AnnotationError("Output path appeared during save; refusing to overwrite") from exc
             finally:
                 tmp.unlink(missing_ok=True)
-        return {"saved": str(dest), "page": page_number, "matched_text": proposal["matched_words"],
+        return {"saved": str(dest), "page": page_number, "matched_text": matched_words,
                 "color": color, "opacity": opacity, "line_quads": len(rects),
-                "total_annotations": before, "sha256": self._fingerprint(dest)}
+                "total_annotations": before, "sha256": dest_sha}
 
     def annotations(self, name: str, page_number: int | None = None) -> dict:
         path = self.path(name)

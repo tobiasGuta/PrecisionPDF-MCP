@@ -6,14 +6,13 @@ by the existing VS Code reader. No inferred text coordinates are trusted.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import re
 import sys
 
 import pymupdf
 
-from .core import AnnotationError, PDFWorkspace
+from .core import AnnotationError, PDFWorkspace, fingerprint_file, verify_unchanged
 from .reader_text import read_words
 
 MAX_PAGES = 60
@@ -25,11 +24,7 @@ END_SENTENCE = re.compile(r'[.!?]["\u0027\u201d\u2019)\]]*$')
 
 
 def file_sha256(path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+    return fingerprint_file(path)[0]
 
 
 def _sentence_end(token: str) -> bool:
@@ -58,20 +53,33 @@ def _extract_ranges(words):
 
 
 def _bookmarks(document):
-    """Use PDF-authored outline when available, not guessed topic boundaries."""
+    """Use PDF-authored outline in authored order, not guessed topic boundaries."""
     marks = []
     for level, title, page, *_ in document.get_toc():
         if isinstance(page, int) and 1 <= page <= len(document):
             title = " ".join(str(title).split())[:140]
             if title:
                 marks.append({"page": page, "level": int(level), "title": title})
-    return sorted(marks, key=lambda x: x["page"])
+    return marks
+
+
+def _section_paths(bookmarks):
+    """Build hierarchical outline paths while preserving authored TOC order."""
+    stack = []
+    paths = []
+    for mark in bookmarks:
+        level = mark["level"]
+        while stack and stack[-1][0] >= level:
+            stack.pop()
+        stack.append((level, mark["title"]))
+        paths.append(" / ".join(title for _, title in stack)[:140])
+    return paths
 
 
 def build_guided_index(root: str, filename: str, start=1, end=None, ocr_pages=None) -> dict:
     workspace = PDFWorkspace(root)
     path = workspace.path(filename)
-    initial_sha = file_sha256(path)
+    initial_sha, stat_key = fingerprint_file(path)
     excerpts = []
     total_chars = 0
     with pymupdf.open(path) as document:
@@ -83,14 +91,22 @@ def build_guided_index(root: str, filename: str, start=1, end=None, ocr_pages=No
         if end - start + 1 > MAX_PAGES:
             raise AnnotationError(f"Guided Reading supports 1-{MAX_PAGES} pages at a time. Choose a page range.")
         bookmarks = _bookmarks(document)
+        section_paths = _section_paths(bookmarks)
+        transitions = [
+            (bookmarks[idx]["page"], path_label)
+            for idx, path_label in sorted(
+                enumerate(section_paths),
+                key=lambda pair: (bookmarks[pair[0]]["page"], pair[0]),
+            )
+        ]
         next_mark = 0
         active_section = ""
         page_word_counts = [0] * len(document)
         skipped_pages = []
         for page_number in range(start, end + 1):
             page = document[page_number - 1]
-            while next_mark < len(bookmarks) and bookmarks[next_mark]["page"] <= page_number:
-                active_section = bookmarks[next_mark]["title"]
+            while next_mark < len(transitions) and transitions[next_mark][0] <= page_number:
+                active_section = transitions[next_mark][1]
                 next_mark += 1
             words = read_words(page, cached=(ocr_pages or {}).get(str(page_number)))
             page_word_counts[page_number - 1] = len(words)
@@ -112,7 +128,7 @@ def build_guided_index(root: str, filename: str, start=1, end=None, ocr_pages=No
                 })
     if not excerpts:
         raise AnnotationError("No selectable text found. Scanned PDFs need OCR before Guided Reading")
-    if file_sha256(path) != initial_sha:
+    if not verify_unchanged(path, initial_sha, stat_key):
         raise AnnotationError("PDF changed while it was being indexed; reopen the document")
     return {
         "file": str(path.relative_to(workspace.root)),
@@ -131,7 +147,7 @@ def build_search_index(root, filename, ocr_pages=None):
     """Index native words per page without the guide's excerpt or batch limits."""
     workspace = PDFWorkspace(root)
     path = workspace.path(filename)
-    fingerprint = file_sha256(path)
+    fingerprint, stat_key = fingerprint_file(path)
     with pymupdf.open(path) as document:
         if document.needs_pass:
             raise AnnotationError("Encrypted PDFs cannot be searched")
@@ -147,7 +163,7 @@ def build_search_index(root, filename, ocr_pages=None):
             if not words:
                 skipped.append(number)
             pages.append([[word[4], word[5], word[6]] for word in words])
-        if file_sha256(path) != fingerprint:
+        if not verify_unchanged(path, fingerprint, stat_key):
             raise AnnotationError("PDF changed while indexing. Try again.")
         return {"sha256": fingerprint, "pages": len(pages), "word_pages": pages,
                 "skipped_pages": skipped, "sections": _bookmarks(document), "complete": True}
