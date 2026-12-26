@@ -14,7 +14,7 @@ A local PDF toolkit with an MCP server for reviewable PDF annotations and an opt
 - Confine all PDF and image I/O to a single workspace directory (including symlink resolution).
 - Refuse accidental original-file overwrite. Only explicitly update `*-annotated.pdf` copies.
 - Atomic replacement when saving an annotated working copy, so Okular can reload after each save.
-- Optional read-only VS Code reader with saved reading position, figure and table jumps, local Find and definition lookup, page OCR, and page-aware Copilot tutoring.
+- Optional read-only VS Code reader with a single **Study assistant** panel (**Strict Source**, **Contextual**, and **Socratic** modes), floating selection bar, resizable split view, saved reading position, per-PDF chat and pin history, page review badges, figure and table jumps, local Find and definition lookup, and page OCR.
 - Guided explanations for a PDF, section, or page range with source highlights. Understanding checks and saved review questions link back to the original passage.
 - Offline Kokoro narration for a page, selection, tutor response, or Guided Reading explanation, with follow-along highlighting when reading the PDF.
 
@@ -73,36 +73,40 @@ Use the local VSIX for regular reading. The **Extension Development Host** is av
 
 If the extension cannot find the repository, set `precisionpdfLearning.repositoryPath` in VS Code Settings to your clone's absolute path. If it cannot find `uv`, set `precisionpdfLearning.uvPath` to the executable shown by `command -v uv`.
 
-### Manual tutoring: understand a selected passage
+### Study assistant: questions about a page, passage, or figure
 
-1. Choose **Manual tutoring**.
-2. Drag across words in the PDF to select the text you want to discuss.
-3. Enter a question, for example, *"Explain this passage simply, with a practical example."*
-4. Click **Ask with Copilot**. VS Code may ask you to authorize this extension to use an available Copilot language model.
-5. Type follow-up questions using the composer at the bottom; **Ctrl+Enter** sends a question. Navigating pages or selecting a new passage retains the visible discussion, but changes the active evidence.
-6. Use **New discussion** to clear history, or **Clear selection** to drop only the active selection.
+The right side of the reader holds one **Study assistant** panel for page chat, passage questions, image regions, multi-PDF comparison, and document-wide Guided Reading. Drag the divider between the PDF and the panel to resize it (double-click resets).
 
-**Copy prompt** lets you manually paste a question with page context into another chat, such as Codex or Antigravity. This is not an automatic subscription or account integration.
+1. Select text on the page to open the floating bar (**Ask**, **Quiz**, **Pin**, **Define**, **Listen**, **Copy**) and attach the passage to the composer. Or pick **Image region** from the scope dropdown (or click the crop button in the composer or **Explain figure / equation** in the toolbar) and drag a box around a figure or equation.
+2. Pick a scope: **Page & chat**, **Selection only**, **Pinned passages**, **Compare PDFs**, or **Image region**.
+3. Pick an explanation mode: **Strict Source** (PDF evidence only), **Contextual** (keeps outside knowledge in a separate section), or **Socratic** (gives a short clue and one guiding question so you can work out the answer).
+4. Type a question and press **Enter** or **Ctrl+Enter** (**Shift+Enter** adds a newline). VS Code may ask you to authorize Copilot model access.
+5. Completed replies include **Read aloud**, **Copy**, **Retry** (reloads the question and scope into the composer), and **Save card** (opens the understanding-check dialog with the Q&A linked to the cited passage).
+6. For an **Image region**, use **Redraw** on the chip to adjust the box. Follow-up questions on the same page keep prior visual context while the region stays selected.
+
+Recent chat turns (up to 15) and pins (up to 3) are saved per PDF in VS Code workspace state as long as the file fingerprint matches. Click **New chat** to clear them.
+
+**Copy** places the question and page context on the clipboard for pasting into another chat, such as Codex or Antigravity. It does not connect to those accounts.
 
 ### Guided Reading: document-wide questions and highlighted evidence
 
-1. Choose **Guided Reading**.
-2. Enter a question, then select a **Method**:
-   - **Automatic** a short term like `black box` or "Where does it mention 'black box'?" is treated as a local exact-phrase search. Questions such as "Explain why deep learning models are called black boxes" use Copilot.
-   - **Exact wording · local** scan all indexed pages for occurrences of the phrase. Click a result to jump to and temporarily highlight the match. The full match count is reported, with at most 150 clickable results.
-   - **Explanation · Copilot** ask, for example, "What are the main ideas of this PDF?" or "Why are neural networks difficult to interpret?"
-3. Click **Find / Analyze**.
-4. For Copilot-guided analysis, inspect the estimated number of model requests and **approve** before the extension sends extracted PDF text.
-5. Read the **Answer from reviewed direct evidence** and navigate its supporting passages with **Previous**, **Next**, or **Play / Pause** (default 12 seconds per step). Click an evidence item to navigate directly to its page.
-6. Optional contextual examples are shown separately, not as direct answers. After exact search, **Explore related ideas with Copilot** runs a separate, non-exhaustive AI-assisted tour.
+1. In the **Study assistant** scope dropdown, choose **Whole PDF**, **Current section**, or **Page range**.
+2. Type a question, then select a **Method**:
+   - **Automatic** treats a short term like `black box` or "Where does it mention 'black box'?" as a local exact-phrase search. Questions such as "Explain why deep learning models are called black boxes" use Copilot.
+   - **Exact wording · local** scans all indexed pages for occurrences of the phrase. Click a result to jump to and temporarily highlight the match. The full match count is reported, with at most 150 clickable results.
+   - **Explanation · Copilot** asks, for example, "What are the main ideas of this PDF?" or "Why are neural networks difficult to interpret?"
+3. Click **Find** or **Analyze**.
+4. For Copilot-guided analysis, inspect the estimated number of model requests and approve before the extension sends extracted PDF text.
+5. Read the **Answer from reviewed direct evidence** and step through its passages with **Previous**, **Next**, or **Play / Pause** (12 seconds per step). Click an evidence item to jump to its page.
+6. Optional contextual examples stay separate from direct answers. After exact search, **Explore related ideas with Copilot** runs a separate, non-exhaustive AI-assisted tour.
 
-**Exact wording search and AI interpretation are different:** exact search does not detect every semantic discussion of a concept, and the guided tour is not a complete inventory of relevant ideas. The reader checks document fingerprints, page positions, and exact source text before showing guided highlights, but these checks do **not** prove that an AI explanation is correct.
+**Exact wording search and AI interpretation are different:** exact search does not catch paraphrases, and the guided tour is not a full list of relevant ideas. The reader checks document fingerprints, page positions, and exact source text before showing guided highlights, but those checks do **not** prove an AI explanation is correct.
 
 ### Copilot access, privacy, and limitations
 
 - **Local exact search:** no Copilot request or additional API key.
-- **AI tutoring / guided explanations:** use available GitHub Copilot models through VS Code's Language Model API; existing plan limits and quotas apply. The extension has no automatic Codex or Antigravity model integration.
-- The Python PDF-rendering bridge makes no outbound network requests. **PDF text sent to Copilot can leave your machine.** Manual tutoring, Guided Reading, and Copilot study actions request confirmation before sending source text. See [source grounding and comparison](vscode-learning/README.md#source-grounding-and-comparing-passages).
+- **AI tutoring / guided explanations:** use available GitHub Copilot models through VS Code's Language Model API; existing plan limits and quotas apply. There is no automatic Codex or Antigravity model integration.
+- The Python PDF-rendering bridge makes no outbound network requests. **PDF text sent to Copilot can leave your machine.** Study assistant turns, Guided Reading, and Copilot study actions ask before sending source text. See [source grounding and comparison](vscode-learning/README.md#source-grounding-and-comparing-passages).
 - Use **OCR this page** for pages without selectable text. OCR requires local Tesseract language data. Password-protected PDFs are unsupported, and complex layouts can affect reading order.
 - Guided analysis can use the whole PDF, an outline section, or a page range. Each run has limits of 60 pages, 350,000 indexed characters, 1,600 excerpts, and 30 analysis batches, plus synthesis and relevance-review requests. Oversized documents are rejected rather than summarized as though fully analyzed.
 - Neither mode changes the original PDF. To **save** a highlight or change an existing one, use the separate MCP annotation tools.

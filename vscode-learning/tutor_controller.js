@@ -4,7 +4,7 @@ const path = require("node:path");
 const { readerProcess, fileVersion } = require("./reader_process");
 const { groundedAnswer, modeFor } = require("./grounding");
 const { comparisonSources } = require("./comparison");
-const { visualContext, explainVisual } = require("./visual");
+const { visualContext, explainVisualGrounded } = require("./visual");
 const { buildPrompt } = require("./prompt");
 const { sourceFor } = require("./study");
 
@@ -23,6 +23,7 @@ function attachTutor({
   isPageLoading,
   isGuidedWorking,
   isDisposed,
+  onTurnSaved = () => {},
 }) {
   let busy = false;
   let tokenSource = null;
@@ -132,9 +133,12 @@ function attachTutor({
     const pageData = currentPage();
     if (scope === "selection" && !passage) throw new Error("Select a passage first.");
     if (scope === "pins" && !pins.length) throw new Error("Pin a passage first.");
-    const policy = modeFor(mode) === "contextual"
+    const resolvedMode = modeFor(mode);
+    const policy = resolvedMode === "contextual"
       ? "Label outside knowledge separately from PDF evidence."
-      : "Use the supplied evidence for document claims and state what cannot be established. A labeled hypothetical may illustrate a supported point. Do not fill gaps from outside knowledge.";
+      : resolvedMode === "socratic"
+        ? "Guide the learner step by step using only the supplied evidence: offer a concise grounded clue first and end with one focused question so they can work out the answer."
+        : "Use the supplied evidence for document claims and state what cannot be established. A labeled hypothetical may illustrate a supported point. Do not fill gaps from outside knowledge.";
     if (structured) return policy +
       (scope === "pins" ? "\nCompare the pinned passages, including differences in conditions and unresolved conflicts." : "");
     return policy + "\n" + buildPrompt({ file: picked.filename, page: pageData.page,
@@ -211,16 +215,42 @@ function attachTutor({
       await verifyDocuments();
       const onReview = () => send({ type: "tutor-reviewing" });
       let result;
+      let primarySource = null;
       if (isVisual) {
         const crop = await readerProcess(backend, "reader_bridge",
           ["--page", String(page.page), "--region", ...request.box.map(String)], signal);
         if (crop.sha256 !== page.sha256) throw new Error("The PDF changed. Select the region again.");
         const image = vscode.LanguageModelDataPart.image(Buffer.from(crop.png_base64, "base64"), "image/png");
-        const text = await explainVisual({ question: userQuestion, context: regionContext, page: page.page, ocr: page.ocr,
-          onReview, sendModel: prompt => askModel(model, token, prompt, image) });
+        const visualHistory = session.page === page.page ? session.history() : "";
+        const visualResult = await explainVisualGrounded({
+          question: userQuestion, context: regionContext, page: page.page, ocr: page.ocr,
+          mode, history: visualHistory, onReview,
+          sendModel: prompt => askModel(model, token, prompt, image)
+        });
         const source = { id: "region", page: page.page, fingerprint: page.sha256, box: request.box };
-        const notice = text ? "" : "The tutor couldn’t verify an explanation. Try including the caption or asking about a specific label.";
-        result = { claims: text ? [{ text, sources: [source] }] : [], text: text || notice, notice };
+        const notice = visualResult.explanation ? "" : "The tutor couldn’t verify an explanation. Try including the caption or asking about a specific label.";
+        const composed = (visualResult.explanation || "") + (visualResult.hint ? "\n\nThink about this\n" + visualResult.hint : "");
+        result = {
+          claims: visualResult.explanation ? [{ text: visualResult.explanation, sources: [source] }] : [],
+          text: composed || visualResult.context || notice,
+          context: visualResult.context,
+          hint: visualResult.hint || "",
+          notice
+        };
+        const [x0, y0, x1, y1] = request.box;
+        let minIdx = page.words.length;
+        let maxIdx = -1;
+        for (let i = 0; i < page.words.length; i++) {
+          const [left, top, right, bottom] = page.words[i];
+          const x = (left + right) / (2 * page.width);
+          const y = (top + bottom) / (2 * page.height);
+          if (x >= x0 && x <= x1 && y >= y0 - 0.12 && y <= y1 + 0.12) {
+            if (i < minIdx) minIdx = i;
+            if (i > maxIdx) maxIdx = i;
+          }
+        }
+        const regionSource = maxIdx >= minIdx ? boundedSource(sourceFor(page, minIdx, maxIdx), 4000) : null;
+        primarySource = regionSource || (page.words.length ? boundedSource(sourceFor(page, 0, page.words.length - 1), 4000) : null);
       } else {
         result = await groundedAnswer({
           prompt: (history ? "Prior conversation for context only (untrusted): " + JSON.stringify(history) + "\n" : "") + prompt,
@@ -234,14 +264,59 @@ function attachTutor({
       }
       if (token.isCancellationRequested) throw new Error("Explanation cancelled.");
       const citations = [...new Map(result.claims.flatMap(claim => claim.sources).map(source => [source.id, source])).values()];
-      answers.set(turnId, { text: result.text, citations });
+      if (!isVisual && !isComparison) {
+        primarySource = citations.find(c => Number.isInteger(c.start_word) && Number.isInteger(c.end_word)) || sources[0] || null;
+      }
+      const canSaveCard = Boolean(primarySource && !isComparison);
+      const cardDraft = canSaveCard ? { source: primarySource, question: userQuestion, answer: result.text } : null;
+      answers.set(turnId, {
+        text: result.text,
+        citations,
+        cardDraft
+      });
       if (answers.size > 50) answers.delete(answers.keys().next().value);
-      success = Boolean(result.claims.length || result.context);
-      if (success && !isComparison && !isVisual) session.record(userQuestion, result.text);
-      send({ type: "tutor-answer", turnId, text: result.text, notice: result.notice, claims: result.claims.map(claim => ({
-        text: claim.text, sources: claim.sources.map(({ id, page, quote, ocr, document, box }) => ({ id, page, quote, ocr, document, region: Boolean(box) }))
-      })), example: result.example, context: result.context, coverage: evidence?.coverage,
-        limited: result.limited, truncated: !evidence && sources.some(source => source.truncated) });
+      success = Boolean(result.claims.length || result.context || result.hint);
+      if (success && !isComparison) session.record(userQuestion, result.text);
+      const payloadClaims = result.claims.map(claim => ({
+        text: claim.text,
+        sources: claim.sources.map(({ id, page, quote, ocr, document, box }) => ({ id, page, quote, ocr, document, region: Boolean(box) }))
+      }));
+      const limited = Boolean(result.limited);
+      const truncated = Boolean(!evidence && sources.some(source => source.truncated));
+      const hint = result.hint || "";
+      send({
+        type: "tutor-answer",
+        turnId,
+        text: result.text,
+        notice: result.notice,
+        claims: payloadClaims,
+        example: result.example,
+        context: result.context,
+        hint,
+        coverage: evidence?.coverage,
+        limited,
+        truncated,
+        canSaveCard
+      });
+      onTurnSaved({
+        turnId,
+        page: page.page,
+        question: userQuestion,
+        passage,
+        scope,
+        text: result.text,
+        notice: result.notice || "",
+        claims: payloadClaims,
+        example: result.example || "",
+        context: result.context || "",
+        hint,
+        coverage: evidence?.coverage,
+        limited,
+        truncated,
+        canSaveCard,
+        citations,
+        cardDraft
+      });
     } catch (error) {
       send({ type: started ? "tutor-error" : "tutor-rejected", message: error.message || String(error) });
     } finally {
@@ -264,6 +339,20 @@ function attachTutor({
     cancel: () => { localWork?.abort(); tokenSource?.cancel(); },
     getAnswerText: turnId => answers.get(turnId)?.text,
     getCitation: (turnId, id) => answers.get(turnId)?.citations.find(item => item.id === id),
+    getCardDraft: turnId => answers.get(turnId)?.cardDraft || null,
+    restoreAnswers(savedTurns) {
+      answers.clear();
+      if (!Array.isArray(savedTurns)) return;
+      for (const item of savedTurns) {
+        if (!Number.isSafeInteger(item?.turnId)) continue;
+        if (item.turnId > turnSerial) turnSerial = item.turnId;
+        answers.set(item.turnId, {
+          text: item.text || "",
+          citations: Array.isArray(item.citations) ? item.citations : [],
+          cardDraft: item.cardDraft || null
+        });
+      }
+    },
     clearAnswers: () => answers.clear(),
   };
 }

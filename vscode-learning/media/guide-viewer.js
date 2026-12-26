@@ -1,8 +1,20 @@
 "use strict";
 
 // The guide highlights the existing read-only PDF word overlay, not PDF annotations.
-function setupGuidedUI({ host, el, overlay, highlight, scope = () => ({}), remember = () => {}, stopNarration = () => {} }) {
-  const guide = { fingerprint: null, plan: null, index: -1, playing: false, timer: null, pending: false, showBroader: false };
+function setupGuidedUI({
+  host,
+  el,
+  overlay,
+  highlight,
+  scope = () => ({}),
+  remember = () => {},
+  stopNarration = () => {},
+  onBusyChange = () => {},
+  onVisibilityChange = () => {},
+  onClear = () => {},
+  getGrounding = () => el("tutorGrounding")?.value || el("guideGrounding")?.value || "strict",
+}) {
+  const guide = { fingerprint: null, plan: null, index: -1, playing: false, timer: null, pending: false, showBroader: false, lastQuestion: "" };
   const panel = el("guidePanel");
 
   function visibleCount() {
@@ -66,15 +78,16 @@ function setupGuidedUI({ host, el, overlay, highlight, scope = () => ({}), remem
 
   function setMode(name) {
     const guided = name === "guided";
-    el("manualMode").setAttribute("aria-pressed", String(!guided));
-    el("guidedMode").setAttribute("aria-pressed", String(guided));
+    el("manualMode")?.setAttribute("aria-pressed", String(!guided));
+    el("guidedMode")?.setAttribute("aria-pressed", String(guided));
     panel.hidden = !guided;
-    el("tutorPane").classList.toggle("mode-guide", guided);
+    el("tutorPane")?.classList.toggle("mode-guide", guided);
     if (!guided) { stopNarration(); pause(); overlay.querySelectorAll(".word.guided").forEach(n => n.classList.remove("guided")); }
     else applyHighlight();
+    onVisibilityChange();
   }
 
-  function clearResults() {
+  function clearResults(hidePanel = true) {
     stopNarration();
     pause();
     guide.plan = null; guide.fingerprint = null; guide.index = -1; guide.pending = false; guide.showBroader = false;
@@ -89,30 +102,68 @@ function setupGuidedUI({ host, el, overlay, highlight, scope = () => ({}), remem
     el("guideActive").hidden = true;
     el("guideRelated").hidden = true;
     el("guidePlay").disabled = true;
+    if (hidePanel) {
+      panel.hidden = true;
+      guide.lastQuestion = "";
+      el("guideStatus").textContent = "";
+      const echo = el("guideQueryEcho");
+      if (echo) { echo.textContent = ""; echo.hidden = true; }
+    }
     overlay.querySelectorAll(".word.guided").forEach(n => n.classList.remove("guided"));
+    onVisibilityChange();
   }
 
-  el("manualMode").addEventListener("click", () => setMode("manual"));
-  el("guidedMode").addEventListener("click", () => setMode("guided"));
-  el("guideStart").addEventListener("click", () => {
-    const question = el("guideQuestion").value.trim();
-    if (!question) { el("guideStatus").textContent = "Enter a question about the PDF."; return; }
-    clearResults();
-    el("guideStart").disabled = true;
-    el("guideCancel").hidden = false;
+  function start({ question, approach, grounding } = {}) {
+    const trimmed = String(question || "").trim();
+    if (!trimmed) { el("guideStatus").textContent = "Enter a question about the PDF."; return false; }
+    clearResults(false);
+    guide.lastQuestion = trimmed;
+    panel.hidden = false;
+    const echo = el("guideQueryEcho");
+    if (echo) { echo.textContent = "“" + trimmed + "”"; echo.hidden = false; }
+    el("guideStatus").textContent = "Starting analysis…";
+    const legacyStart = el("guideStart");
+    if (legacyStart) legacyStart.disabled = true;
+    const legacyCancel = el("guideCancel");
+    if (legacyCancel) legacyCancel.hidden = false;
+    onBusyChange(true);
+    onVisibilityChange();
     remember();
-    host.postMessage({ type: "guideStart", question, approach: el("guideApproach").value, grounding: el("guideGrounding").value, ...scope() });
+    host.postMessage({ type: "guideStart", question: trimmed, approach, grounding: grounding || getGrounding(), ...scope() });
+    return true;
+  }
+
+  el("manualMode")?.addEventListener("click", () => setMode("manual"));
+  el("guidedMode")?.addEventListener("click", () => setMode("guided"));
+  el("guideClear")?.addEventListener("click", () => {
+    clearResults(true);
+    onClear();
+  });
+  el("guideStart")?.addEventListener("click", () => {
+    start({
+      question: el("guideQuestion")?.value,
+      approach: el("guideApproach")?.value,
+      grounding: el("guideGrounding")?.value || getGrounding(),
+    });
   });
   el("guideRelated").addEventListener("click", () => {
-    const question = el("guideQuestion").value.trim();
+    const question = guide.lastQuestion || el("guideQuestion")?.value?.trim() || "";
     if (!question) return;
-    clearResults();
-    el("guideStart").disabled = true;
-    el("guideCancel").hidden = false;
+    clearResults(false);
+    panel.hidden = false;
+    const echo = el("guideQueryEcho");
+    if (echo) { echo.textContent = "“" + question + "”"; echo.hidden = false; }
+    el("guideStatus").textContent = "Exploring related ideas with Copilot…";
+    const legacyStart = el("guideStart");
+    if (legacyStart) legacyStart.disabled = true;
+    const legacyCancel = el("guideCancel");
+    if (legacyCancel) legacyCancel.hidden = false;
+    onBusyChange(true);
+    onVisibilityChange();
     remember();
-    host.postMessage({ type: "guideRelated", question, grounding: el("guideGrounding").value, ...scope() });
+    host.postMessage({ type: "guideRelated", question, grounding: getGrounding(), ...scope() });
   });
-  el("guideCancel").addEventListener("click", () => {
+  el("guideCancel")?.addEventListener("click", () => {
     host.postMessage({ type: "guideCancel" });
     el("guideStatus").textContent = "Cancelling analysis…";
   });
@@ -149,21 +200,32 @@ function setupGuidedUI({ host, el, overlay, highlight, scope = () => ({}), remem
   });
 
   function onMessage(message) {
-    if (message.type === "guide-clear") { clearResults(); return true; }
+    if (message.type === "guide-clear") { clearResults(true); return true; }
     if (message.type === "guide-progress") {
-      el("guideStatus").textContent = message.message; return true;
+      panel.hidden = false;
+      el("guideStatus").textContent = message.message;
+      onVisibilityChange();
+      return true;
     }
     if (message.type === "guide-cancelled" || message.type === "guide-error") {
-      el("guideStart").disabled = false;
-      el("guideCancel").hidden = true;
-      if (message.type === "guide-error") clearResults();
+      const legacyStart = el("guideStart");
+      if (legacyStart) legacyStart.disabled = false;
+      const legacyCancel = el("guideCancel");
+      if (legacyCancel) legacyCancel.hidden = true;
+      if (message.type === "guide-error") clearResults(false);
+      panel.hidden = false;
       el("guideStatus").textContent = message.type === "guide-error" ? message.message : "Analysis cancelled. No PDF changes made.";
+      onBusyChange(false, false);
+      onVisibilityChange();
       return true;
     }
     if (message.type === "guide-plan") {
       guide.plan = message.plan;
-      el("guideStart").disabled = false;
-      el("guideCancel").hidden = true;
+      panel.hidden = false;
+      const legacyStart = el("guideStart");
+      if (legacyStart) legacyStart.disabled = false;
+      const legacyCancel = el("guideCancel");
+      if (legacyCancel) legacyCancel.hidden = true;
       const exact = guide.plan.type === "exact";
       el("guideStatus").textContent = exact
         ? "Local search complete: " + guide.plan.totalMatches + " exact " +
@@ -207,6 +269,8 @@ function setupGuidedUI({ host, el, overlay, highlight, scope = () => ({}), remem
       });
       el("guideSteps").replaceChildren(directList);
       el("guideBroaderSteps").replaceChildren(broaderList);
+      onBusyChange(false, true);
+      onVisibilityChange();
       return true;
     }
     if (message.type === "guide-activate") {
@@ -225,7 +289,7 @@ function setupGuidedUI({ host, el, overlay, highlight, scope = () => ({}), remem
     overlay.querySelectorAll(".word.guided").forEach(n => n.classList.remove("guided"));
   }
 
-  return { onMessage, onPage, setMode, clearResults, pause };
+  return { onMessage, onPage, setMode, clearResults, pause, start, isVisible: () => !panel.hidden };
 }
 
 globalThis.setupPrecisionPDFGuided = setupGuidedUI;

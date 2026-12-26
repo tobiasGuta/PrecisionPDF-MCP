@@ -1,7 +1,7 @@
 "use strict";
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { parseMarkdown, parseInline, renderMarkdown } = require("../media/markdown");
+const { parseMarkdown, parseInline, renderInline, renderMarkdown } = require("../media/markdown");
 
 test("parses headings, lists, fenced code, inline formatting and math", () => {
   const blocks = parseMarkdown("## Author's explanation\n\n* **Evidence** here\n* *Second* item\n\n```python\nprint('ok')\n```\n\nAn equation \\(a+b\\) matters.\n\n$$\nx^2 + y^2\n$$");
@@ -61,4 +61,20 @@ test("ordered list retains its authored starting number", () => {
 test("separate lists and paragraphs are not incorrectly merged", () => {
   const blocks = parseMarkdown("1. First\n\nA standalone paragraph.\n\n1. Restart");
   assert.deepEqual(blocks.map(b => b.kind), ["ol", "paragraph", "ol"]);
+});
+
+test("renderInline formats bold, italic, code, and math while keeping HTML inert", () => {
+  const document = {
+    createTextNode(text) { return { text }; },
+    createElement(tag) {
+      return { tag, textContent: "", className: "" };
+    }
+  };
+  const target = { ownerDocument: document, replaceChildren(...nodes) { this.nodes = nodes; } };
+  renderInline(target, "The **Manager** *delegates* `task` with $x^2$ <img src=x onerror=alert(1)>");
+  assert.equal(target.nodes.find(n => n.tag === "strong")?.textContent, "Manager");
+  assert.equal(target.nodes.find(n => n.tag === "em")?.textContent, "delegates");
+  assert.equal(target.nodes.find(n => n.tag === "code" && !n.className)?.textContent, "task");
+  assert.equal(target.nodes.find(n => n.tag === "code" && n.className === "inline-math")?.textContent, "x^2");
+  assert.match(target.nodes.at(-1).text, /onerror=alert/);
 });

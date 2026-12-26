@@ -57,6 +57,19 @@ class TutorSession {
     });
     this.turns = this.turns.slice(-3);
   }
+
+  restore(turns) {
+    if (!Array.isArray(turns)) { this.turns = []; return; }
+    this.turns = turns
+      .filter(turn => turn && Number.isSafeInteger(turn.page) && turn.page >= 1)
+      .slice(-3)
+      .map(turn => ({
+        page: turn.page,
+        passage: String(turn.passage || "").slice(0, 1200),
+        question: String(turn.question || "").slice(0, 1500),
+        answer: String(turn.answer || "").slice(0, 2500)
+      }));
+  }
 }
 
 module.exports = { TutorSession };

@@ -85,21 +85,37 @@ function parseMarkdown(input) {
   return blocks;
 }
 
+function appendInlineParts(doc, node, parts) {
+  for (const part of parts) {
+    if (part.kind === "text") node.appendChild(doc.createTextNode(part.text));
+    else {
+      const tag = { strong: "strong", em: "em", code: "code", math: "code" }[part.kind];
+      const element = doc.createElement(tag || "span");
+      if (part.kind === "math") element.className = "inline-math";
+      element.textContent = part.text;
+      node.appendChild(element);
+    }
+  }
+}
+
+function renderInline(target, input) {
+  const doc = target.ownerDocument;
+  const fragment = doc.createDocumentFragment ? doc.createDocumentFragment() : [];
+  const parts = parseInline(String(input || "").slice(0, 32000));
+  if (Array.isArray(fragment)) {
+    const collector = { appendChild: child => fragment.push(child) };
+    appendInlineParts(doc, collector, parts);
+    target.replaceChildren(...fragment);
+  } else {
+    appendInlineParts(doc, fragment, parts);
+    target.replaceChildren(fragment);
+  }
+}
+
 function renderMarkdown(target, input) {
   const doc = target.ownerDocument;
   const children = [];
-  const appendInline = (node, parts) => {
-    for (const part of parts) {
-      if (part.kind === "text") node.appendChild(doc.createTextNode(part.text));
-      else {
-        const tag = { strong: "strong", em: "em", code: "code", math: "code" }[part.kind];
-        const element = doc.createElement(tag || "span");
-        if (part.kind === "math") element.className = "inline-math";
-        element.textContent = part.text;
-        node.appendChild(element);
-      }
-    }
-  };
+  const appendInline = (node, parts) => appendInlineParts(doc, node, parts);
   for (const block of parseMarkdown(input)) {
     let node;
     if (block.kind === "heading") {
@@ -129,5 +145,5 @@ function renderMarkdown(target, input) {
   target.replaceChildren(...children);
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = { parseInline, parseMarkdown, renderMarkdown };
-else globalThis.PrecisionPDFMarkdown = { renderMarkdown };
+if (typeof module !== "undefined" && module.exports) module.exports = { parseInline, parseMarkdown, renderInline, renderMarkdown };
+else globalThis.PrecisionPDFMarkdown = { renderInline, renderMarkdown };

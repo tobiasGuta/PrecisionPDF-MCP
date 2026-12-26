@@ -15,6 +15,27 @@ function setupStudy({ host, el, selected, remember, highlight, pause }) {
   let sourceChecked = false;
   let followUp = "";
   let parentCard = null;
+  let duePages = {};
+  let savedPages = {};
+  let currentPageNumber = null;
+
+  function updatePageCue(pageNumber = currentPageNumber) {
+    currentPageNumber = pageNumber;
+    const cue = el("pageReviewCue");
+    if (!cue || !currentPageNumber) { if (cue) cue.hidden = true; return; }
+    const due = duePages[currentPageNumber] || 0;
+    const saved = savedPages[currentPageNumber] || 0;
+    if (!due && !saved) { cue.hidden = true; return; }
+    cue.hidden = false;
+    cue.classList.toggle("due", due > 0);
+    if (due > 0) {
+      cue.textContent = due + " due";
+      cue.title = "Review due question" + (due === 1 ? "" : "s") + " on page " + currentPageNumber;
+    } else {
+      cue.textContent = saved + " saved";
+      cue.title = "Review saved question" + (saved === 1 ? "" : "s") + " on page " + currentPageNumber;
+    }
+  }
 
   function showDialog(title) {
     el("studyTitle").textContent = title;
@@ -40,7 +61,7 @@ function setupStudy({ host, el, selected, remember, highlight, pause }) {
     el("studyPrompt").replaceChildren(...(card.prompts || []).map(prompt => new Option(prompt, prompt)));
     el("studyQuestion").value = card.question || card.prompts?.[0] || "";
     el("studyQuestion").readOnly = review;
-    el("studyAnswer").value = "";
+    el("studyAnswer").value = review ? "" : (card.answer || "");
     el("studyQuote").textContent = "";
     el("studySavedAnswer").textContent = "";
     el("studyFeedback").textContent = "";
@@ -158,6 +179,9 @@ function setupStudy({ host, el, selected, remember, highlight, pause }) {
     el("studyResume").hidden = true;
   });
   el("studyOpen").addEventListener("click", () => host.postMessage({ type: "studyOpen" }));
+  el("pageReviewCue").addEventListener("click", () => {
+    if (currentPageNumber) host.postMessage({ type: "studyReviewPage", page: currentPageNumber });
+  });
   el("studyClose").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => {
     if (el("studyResume").hidden) {
@@ -239,9 +263,15 @@ function setupStudy({ host, el, selected, remember, highlight, pause }) {
     switch (message.type) {
       case "study-count":
         el("studyOpen").textContent = message.due ? "Review " + message.due + " due" : "Review questions";
+        duePages = message.duePages || {};
+        savedPages = message.savedPages || {};
+        updatePageCue();
+        break;
+      case "study-review-card":
+        if (message.card) openExercise(message.card, true);
         break;
       case "study-draft":
-        if (dialog.open) openExercise(message, false);
+        if (dialog.open || message.autoOpen === true) openExercise(message, false);
         break;
       case "study-cards":
         showCards(message.cards);
@@ -300,7 +330,7 @@ function setupStudy({ host, el, selected, remember, highlight, pause }) {
   }
 
   el("definitionClose").addEventListener("click", () => { el("definitionResults").hidden = true; });
-  return { onMessage, start };
+  return { onMessage, start, updatePageCue };
 }
 
 globalThis.setupPrecisionPDFStudy = setupStudy;

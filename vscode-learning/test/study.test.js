@@ -163,3 +163,56 @@ test("adaptive feedback can use a prior attempt and drops a follow-up the assess
   assert.equal(messages.at(-1).evidence, "on Tuesday");
   assert.equal(messages.at(-1).followUp, "");
 });
+
+test("draftFromTurn emits an autoOpen prefilled draft that saves into workspace state", async () => {
+  const storage = new Map();
+  const messages = [];
+  const state = { get: key => storage.get(key), update: async (key, value) => storage.set(key, value) };
+  const source = sourceFor({ page: 18, sha256: "abc", words: "Manager orchestrates specialized agents.".split(" ").map(w => [0, 0, 1, 1, w]) }, 0, 3);
+  const study = attachStudy({
+    state, key: "agents.pdf", send: message => messages.push(message),
+    currentPage: () => ({ page: 18, sha256: "abc", words: [] }), busy: () => false, panel: { onDidDispose() {} }
+  });
+  study.draftFromTurn({ source, question: "What does the Manager do?", answer: "It orchestrates specialized agents." });
+  const draft = messages.at(-1);
+  assert.equal(draft.type, "study-draft");
+  assert.equal(draft.autoOpen, true);
+  assert.equal(draft.question, "What does the Manager do?");
+  assert.equal(draft.answer, "It orchestrates specialized agents.");
+  study.handle({ type: "studySave", id: draft.id, question: draft.question, answer: draft.answer });
+  await new Promise(resolve => setImmediate(resolve));
+  study.handle({ type: "studyOpen" });
+  const [saved] = messages.at(-1).cards;
+  assert.equal(saved.question, "What does the Manager do?");
+  assert.equal(saved.source.page, 18);
+});
+
+test("study-count publishes page-level counts and studyReviewPage opens matching card", async () => {
+  const storage = new Map();
+  const messages = [];
+  const state = { get: key => storage.get(key), update: async (key, value) => storage.set(key, value) };
+  const card = {
+    id: "card-18",
+    question: "Explain the Manager pattern.",
+    answer: "A central LLM orchestrates specialized agents.",
+    level: 0,
+    due: Date.now() - 1000,
+    source: { page: 18, fingerprint: "abc", start_word: 0, end_word: 2, quote: "The manager pattern" }
+  };
+  storage.set("precisionpdf.study:agents.pdf", [card]);
+  const study = attachStudy({
+    state, key: "agents.pdf", send: message => messages.push(message),
+    currentPage: () => ({ page: 18, sha256: "abc", words: [] }), busy: () => false, panel: { onDidDispose() {} }
+  });
+  study.publish();
+  const count = messages.at(-1);
+  assert.equal(count.type, "study-count");
+  assert.equal(count.due, 1);
+  assert.deepEqual(count.duePages, { 18: 1 });
+  assert.deepEqual(count.savedPages, { 18: 1 });
+
+  study.handle({ type: "studyReviewPage", page: 18 });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(messages.at(-1).type, "study-review-card");
+  assert.equal(messages.at(-1).card.id, "card-18");
+});

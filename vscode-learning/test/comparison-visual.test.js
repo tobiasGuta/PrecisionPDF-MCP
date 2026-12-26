@@ -3,7 +3,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { comparisonSources } = require("../comparison");
-const { visualContext, explainVisual } = require("../visual");
+const { visualContext, explainVisual, explainVisualGrounded } = require("../visual");
 
 function document(label, text) {
   return { label, target: { filename: label }, version: "test", index: {
@@ -67,4 +67,66 @@ test("BM25 ranks rare distinguishing terms above repeated common domain words", 
   };
   const { sources } = comparisonSources([doc], "model training overfitting");
   assert.equal(sources[0].page, 9);
+});
+
+test("explainVisualGrounded separates contextual background and forwards multi-turn history", async () => {
+  const prompts = [];
+  const explanation = "The Manager box delegates tasks to three agents.";
+  const context = "This differs from the handoff pattern, where agents pass control directly.";
+  const result = await explainVisualGrounded({
+    question: "How does this compare to handoffs?",
+    context: { inside: "Manager Spanish French Italian", nearby: "" },
+    page: 18,
+    mode: "contextual",
+    history: "Earlier tutoring exchange 1: User asked about Manager.",
+    sendModel: async prompt => {
+      prompts.push(prompt);
+      return JSON.stringify(prompts.length === 1 ? { explanation, context } : { supported: true });
+    }
+  });
+  assert.equal(result.explanation, explanation);
+  assert.equal(result.context, context);
+  assert.match(prompts[0], /Earlier tutoring exchange 1/);
+  assert.match(prompts[0], /"context"/);
+  assert.ok(prompts[1].includes(explanation));
+
+  const rejected = await explainVisualGrounded({
+    question: "Compare it",
+    context: { inside: "Manager", nearby: "" },
+    page: 18,
+    mode: "contextual",
+    sendModel: async prompt => JSON.stringify(prompt.includes("Check the exact") ? { supported: false } : { explanation: "Unverified claim", context })
+  });
+  assert.equal(rejected.explanation, "");
+  assert.equal(rejected.context, context);
+});
+
+test("explainVisualGrounded supports socratic mode with verified clue and hint", async () => {
+  const hint = "Which box receives the user request first?";
+  const accepted = await explainVisualGrounded({
+    question: "How does this work?",
+    context: { inside: "Manager Spanish agent", nearby: "" },
+    page: 18,
+    mode: "socratic",
+    sendModel: async prompt => JSON.stringify(
+      prompt.includes("Check the exact")
+        ? { supported: true }
+        : { explanation: "Arrows go from the request box into Manager.", hint }
+    )
+  });
+  assert.equal(accepted.hint, hint);
+
+  const rejected = await explainVisualGrounded({
+    question: "How does this work?",
+    context: { inside: "Manager", nearby: "" },
+    page: 18,
+    mode: "socratic",
+    sendModel: async prompt => JSON.stringify(
+      prompt.includes("Check the exact")
+        ? { supported: false }
+        : { explanation: "Unverified clue.", hint }
+    )
+  });
+  assert.equal(rejected.explanation, "");
+  assert.equal(rejected.hint, "");
 });

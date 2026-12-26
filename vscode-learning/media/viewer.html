@@ -66,11 +66,11 @@
         </div>
         <div id="notice" role="status">Loading your PDF…</div>
         <div class="actions selection-actions" aria-label="Passage tools">
-          <button id="quote" disabled>Copy quote</button>
-          <button id="pin" disabled>Pin passage</button>
-          <button id="clear" disabled>Clear selection</button>
+          <button id="quote" class="selection-only" disabled>Copy quote</button>
+          <button id="pin" class="selection-only" disabled>Pin passage</button>
+          <button id="clear" class="selection-only" disabled>Clear selection</button>
           <button id="studyStart" disabled>Check understanding</button>
-          <button id="definitionStart" disabled>Find definition</button>
+          <button id="definitionStart" class="selection-only" disabled>Find definition</button>
           <button id="visualSelect" type="button" aria-pressed="false">Explain figure / equation</button>
           <div id="selectionSpeech"></div>
           <select id="listenSpeed" aria-label="Narration speed">
@@ -88,138 +88,203 @@
           <img id="pageImage" draggable="false" alt="Rendered PDF page">
           <div id="overlay" aria-label="Select a passage by dragging across PDF words"></div>
           <div id="visualBox" hidden></div>
+          <div id="selectionPopover" class="selection-popover" role="toolbar" aria-label="Selection actions" hidden>
+            <button id="popAsk" type="button" title="Ask about this passage">Ask</button>
+            <button id="popStudy" type="button" title="Check understanding">Quiz</button>
+            <button id="popPin" type="button" title="Pin passage for comparison">Pin</button>
+            <button id="popDefine" type="button" title="Find definition in PDF">Define</button>
+            <button id="popListen" type="button" title="Listen to passage">Listen</button>
+            <button id="popQuote" type="button" title="Copy formatted quote">Copy</button>
+            <button id="popClear" type="button" class="icon-close" aria-label="Clear selection" title="Clear selection">×</button>
+          </div>
         </div>
       </div>
     </section>
-    <aside class="tutor" id="tutorPane" aria-label="AI learning assistant">
-      <div class="mode-switch" role="group" aria-label="Reading mode">
-        <button id="manualMode" aria-pressed="true">Manual tutoring</button>
-        <button id="guidedMode" aria-pressed="false">Guided Reading</button>
+    <div id="paneResizer" class="pane-resizer" role="separator" aria-orientation="vertical" aria-label="Resize study panel" tabindex="0"></div>
+    <aside class="tutor" id="tutorPane" aria-label="AI study assistant">
+      <div class="tutor-header">
+        <div class="tutor-title-group">
+          <svg class="tutor-icon" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M8 1.5l1.6 4.1 4.1 1.6-4.1 1.6L8 12.9 6.4 8.8 2.3 7.2l4.1-1.6L8 1.5z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+            <path d="M12.6 10.7l.6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6.6-1.5z" fill="currentColor"/>
+          </svg>
+          <h2>Study assistant</h2>
+          <span id="composerContext" class="context-pill">Opening PDF…</span>
+          <button id="pageReviewCue" type="button" class="review-cue" hidden></button>
+        </div>
+        <button id="newThread" type="button" title="Clear conversation and guided results">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M8 3.2v9.6M3.2 8h9.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+          <span>New chat</span>
+        </button>
       </div>
       <div class="tutor-scroll" id="tutorScroll">
-        <div class="discussion-heading">
-          <h2>Discussion</h2>
-          <button id="newThread" title="Clear tutor history and start a new discussion">New discussion</button>
+        <div id="pins" class="pins-bar" aria-label="Pinned passages"></div>
+        <div id="threadEmpty" class="empty-state">
+          <div class="empty-icon" aria-hidden="true">
+            <svg width="19" height="19" viewBox="0 0 20 20" fill="none">
+              <path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H10v13.5H5.5A1.5 1.5 0 0 0 4 18V4.5zM16 4.5A1.5 1.5 0 0 0 14.5 3H10v13.5h4.5A1.5 1.5 0 0 1 16 18V4.5z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+              <path d="M13 6.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6.6-1.4z" fill="currentColor"/>
+            </svg>
+          </div>
+          <h3>Ask about this PDF</h3>
+          <p class="empty-note">Ask about this page, highlight a passage, or switch scope below to analyze the whole document.</p>
+          <div class="starter-grid" role="group" aria-label="Quick prompts">
+            <button type="button" class="starter-card" data-prompt="Explain this passage simply, with a practical example." data-scope="page">
+              <span class="starter-title">Explain with example</span>
+              <span class="starter-desc">Break down this page or selection clearly</span>
+            </button>
+            <button type="button" class="starter-card" data-prompt="Summarize the main ideas and key terms on this page." data-scope="page">
+              <span class="starter-title">Key takeaways</span>
+              <span class="starter-desc">Extract core concepts and definitions</span>
+            </button>
+            <button type="button" class="starter-card" data-prompt="What are the main ideas in this document?" data-scope="guide-all">
+              <span class="starter-title">Analyze whole PDF</span>
+              <span class="starter-desc">Source-verified tour across all pages</span>
+            </button>
+            <button type="button" class="starter-card" data-action="study">
+              <span class="starter-title">Check understanding</span>
+              <span class="starter-desc">Practice recall on this page or passage</span>
+            </button>
+          </div>
         </div>
-        <div id="pins" aria-label="Pinned passages"></div>
         <div id="thread" class="thread" aria-label="Tutor discussion"></div>
-        <p id="threadEmpty" class="empty-note">Ask about the current page or highlight a passage to focus your question.</p>
+        <section class="guide-panel" id="guidePanel" hidden aria-label="Guided Reading">
+          <div class="guide-card-header">
+            <div class="guide-card-title">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.4"/>
+                <path d="M10.4 10.4L14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+              </svg>
+              <h3>Guided Reading</h3>
+            </div>
+            <button id="guideClear" type="button" title="Clear guided analysis">Clear</button>
+          </div>
+          <p id="guideQueryEcho" class="guide-query-echo" hidden></p>
+          <p class="hint" id="guideStatus" role="status"></p>
+          <div id="guideResults" hidden>
+            <div class="guide-summary">
+              <h3 id="guideOverviewTitle">Document overview</h3>
+              <p id="guideOverview"></p>
+              <p class="hint" id="guideReviewInfo" hidden></p>
+            </div>
+            <div id="guideContext" class="guide-summary" hidden>
+              <h3>Additional model context</h3>
+              <p id="guideContextText"></p>
+            </div>
+            <button id="guideRelated" type="button" hidden>Explore related ideas with Copilot</button>
+            <section id="recap" class="guide-summary" hidden aria-label="Audio recap">
+              <div id="recapSpeech"></div>
+              <div id="recapRecall" hidden>
+                <label for="recapAnswer" id="recapQuestion"></label>
+                <textarea id="recapAnswer" rows="3" maxlength="3000" placeholder="Answer in your own words"></textarea>
+                <button id="recapReveal" type="button">Show evidence</button>
+                <div id="recapEvidence" hidden></div>
+              </div>
+            </section>
+            <div class="guide-controls">
+              <button id="guidePrev" type="button" disabled>Previous</button>
+              <button id="guidePlay" type="button" title="Automatically advance to the next passage">Play</button>
+              <button id="guideNext" type="button" disabled>Next</button>
+            </div>
+            <div id="guideActive" hidden>
+              <h3 id="guideActiveTitle"></h3>
+              <p id="guideActiveExplanation"></p>
+              <div id="guideSpeech" hidden></div>
+              <p class="hint" id="guideEvidenceRelation"></p>
+              <p class="hint" id="guideEvidenceReview"></p>
+              <div class="guide-source"><strong>Source passage</strong><p id="guideActiveQuote"></p></div>
+            </div>
+            <button id="studyGuide" type="button" hidden>Check understanding of this passage</button>
+            <h3 id="guideListTitle">Direct evidence</h3>
+            <div id="guideSteps" class="guide-steps"></div>
+            <section id="guideBroaderSection" hidden aria-label="Optional contextual examples">
+              <button id="guideBroaderToggle" type="button" aria-expanded="false" aria-controls="guideBroaderSteps">Show contextual examples</button>
+              <p class="hint">Optional AI-selected examples of related consequences or background. These do not establish an explanation of your question.</p>
+              <div id="guideBroaderSteps" class="guide-steps" hidden></div>
+            </section>
+          </div>
+        </section>
       </div>
       <div class="composer" role="group" aria-label="Ask about the PDF">
-        <div class="composer-source">
-          <span id="composerContext">Opening PDF…</span>
-          <span class="scope-control">
-            <label for="tutorScope">Send to Copilot</label>
-            <select id="tutorScope">
-              <option value="page">Page, pins &amp; recent chat</option>
-              <option value="selection">Selection only</option>
-              <option value="pins">Pinned passages only</option>
-              <option value="comparison">Compare PDFs</option>
-              <option id="visualScope" value="visual" disabled>Selected image region</option>
-            </select>
-          </span>
-          <div id="comparisonControls" hidden>
+        <div class="composer-attachments">
+          <div id="selectionWrap" class="selection-card" hidden>
+            <div class="attachment-head">
+              <span id="selectionLabel" class="attachment-label">Selected passage</span>
+              <button id="clearSelectionInline" type="button" class="icon-close" aria-label="Clear selection" title="Clear selection">×</button>
+            </div>
+            <blockquote id="selection" class="selection"></blockquote>
+          </div>
+          <div id="visualPill" class="attachment-pill" hidden>
+            <span id="visualPillText">Image region selected</span>
+            <span class="attachment-pill-actions">
+              <button id="visualReselect" type="button" class="pill-action" hidden>Redraw</button>
+              <button id="clearVisualInline" type="button" class="icon-close" aria-label="Clear image region" title="Clear image region">×</button>
+            </span>
+          </div>
+          <div id="comparisonControls" class="composer-subbar" hidden>
             <button id="comparisonChoose" type="button">Choose PDFs</button>
             <p id="comparisonList" class="hint"></p>
           </div>
-          <blockquote id="selection" class="selection" hidden></blockquote>
-        </div>
-        <label class="scope-control">Explanation mode
-          <select id="tutorGrounding">
-            <option value="strict">Strict Source</option>
-            <option value="contextual">Contextual Explanation</option>
-          </select>
-        </label>
-        <label for="question">Question</label>
-        <textarea id="question" rows="2" placeholder="What would you like to understand?">Explain this passage simply, with a practical example.</textarea>
-        <p id="threadStatus" class="hint" role="status"></p>
-        <div class="composer-actions">
-          <button id="copy">Copy prompt</button>
-          <button id="stopAsk" hidden>Stop</button>
-          <button id="ask" class="primary">Ask with Copilot</button>
-
-        </div>
-      </div>
-      <section class="guide-panel" id="guidePanel" hidden aria-label="Guided Reading">
-        <div class="guide-form">
-          <label for="guideQuestion">What are you looking for?</label>
-          <textarea id="guideQuestion" rows="3" maxlength="800">What are the main ideas in the chosen pages?</textarea>
-          <div class="guide-options">
-            <label>Method
+          <div id="guideOptionsBar" class="composer-subbar" hidden>
+            <label class="inline-option">Method
               <select id="guideApproach">
                 <option value="auto">Automatic</option>
                 <option value="exact">Exact wording · local</option>
                 <option value="guided">Explanation · Copilot</option>
               </select>
             </label>
-            <label>Explanation mode
-              <select id="guideGrounding">
+            <span id="guideRange" class="inline-option" hidden>Pages
+              <input type="number" min="1" id="guideFirst" aria-label="First page"> –
+              <input type="number" min="1" id="guideLast" aria-label="Last page">
+            </span>
+          </div>
+        </div>
+        <div class="composer-box">
+          <textarea id="question" rows="2" aria-label="Question" placeholder="Ask about this page or highlighted passage…"></textarea>
+          <div class="composer-bar">
+            <div class="composer-controls">
+              <select id="tutorScope" aria-label="Context scope" title="Choose what context to analyze">
+                <optgroup label="Chat &amp; page">
+                  <option value="page">Page &amp; chat</option>
+                  <option value="selection">Selection only</option>
+                  <option value="pins">Pinned passages</option>
+                  <option value="comparison">Compare PDFs</option>
+                  <option id="visualScope" value="visual">Image region</option>
+                </optgroup>
+                <optgroup label="Guided Reading">
+                  <option value="guide-all">Whole PDF</option>
+                  <option id="guideSectionOption" value="guide-section">Current section</option>
+                  <option value="guide-range">Page range</option>
+                </optgroup>
+              </select>
+              <button id="composerVisual" type="button" class="icon-action" aria-pressed="false" title="Select a graph, figure, or equation on the PDF" aria-label="Select graph or figure">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M2.5 5.5V3.5a1 1 0 0 1 1-1h2M10.5 2.5h2a1 1 0 0 1 1 1v2M13.5 10.5v2a1 1 0 0 1-1 1h-2M5.5 13.5h-2a1 1 0 0 1-1-1v-2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+                  <rect x="5" y="5" width="6" height="6" rx="1" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2 1.5"/>
+                </svg>
+              </button>
+              <select id="tutorGrounding" aria-label="Explanation mode" title="Strict Source uses only PDF evidence; Contextual adds outside knowledge; Socratic guides you with a hint and question first">
                 <option value="strict">Strict Source</option>
-                <option value="contextual">Contextual Explanation</option>
+                <option value="contextual">Contextual</option>
+                <option value="socratic">Socratic</option>
               </select>
-            </label>
-            <label>Pages for analysis
-              <select id="guideScope">
-                <option value="all">Whole PDF</option>
-                <option value="section">Current outline section</option>
-                <option value="range">Page range</option>
-              </select>
-            </label>
-          </div>
-          <div id="guideRange" class="guide-actions" hidden>
-            <label>From <input type="number" min="1" id="guideFirst"></label>
-            <label>To <input type="number" min="1" id="guideLast"></label>
-          </div>
-          <div class="guide-actions">
-            <p class="hint">Copilot asks before sending PDF text.</p>
-            <button id="guideCancel" hidden>Cancel</button>
-            <button id="guideStart" class="primary">Find / Analyze</button>
-          </div>
-          <p class="hint" id="guideStatus" role="status"></p>
-        </div>
-        <div id="guideResults" hidden>
-          <div class="guide-summary">
-            <h3 id="guideOverviewTitle">Document overview</h3>
-            <p id="guideOverview"></p>
-            <p class="hint" id="guideReviewInfo" hidden></p>
-          </div>
-          <div id="guideContext" class="guide-summary" hidden>
-            <h3>Additional model context</h3>
-            <p id="guideContextText"></p>
-          </div>
-          <button id="guideRelated" hidden>Explore related ideas with Copilot</button>
-          <section id="recap" class="guide-summary" hidden aria-label="Audio recap">
-            <div id="recapSpeech"></div>
-            <div id="recapRecall" hidden>
-              <label for="recapAnswer" id="recapQuestion"></label>
-              <textarea id="recapAnswer" rows="3" maxlength="3000" placeholder="Answer in your own words"></textarea>
-              <button id="recapReveal" type="button">Show evidence</button>
-              <div id="recapEvidence" hidden></div>
             </div>
-          </section>
-          <div class="guide-controls">
-            <button id="guidePrev" disabled>Previous</button>
-            <button id="guidePlay" title="Automatically advance to the next passage">Play</button>
-            <button id="guideNext" disabled>Next</button>
+            <div class="composer-actions">
+              <button id="copy" type="button" title="Copy prompt with context for another chat">Copy</button>
+              <button id="stopAsk" type="button" hidden>Stop</button>
+              <button id="ask" type="button" class="primary" title="Send (Enter or Ctrl+Enter)">
+                <span id="askLabel">Ask</span>
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M3 8h9.5M8.5 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+            </div>
           </div>
-          <div id="guideActive" hidden>
-            <h3 id="guideActiveTitle"></h3>
-            <p id="guideActiveExplanation"></p>
-            <div id="guideSpeech" hidden></div>
-            <p class="hint" id="guideEvidenceRelation"></p>
-            <p class="hint" id="guideEvidenceReview"></p>
-            <div class="guide-source"><strong>Source passage</strong><p id="guideActiveQuote"></p></div>
-          </div>
-          <button id="studyGuide" hidden>Check understanding of this passage</button>
-          <h3 id="guideListTitle">Direct evidence</h3>
-          <div id="guideSteps" class="guide-steps"></div>
-          <section id="guideBroaderSection" hidden aria-label="Optional contextual examples">
-            <button id="guideBroaderToggle" aria-expanded="false" aria-controls="guideBroaderSteps">Show contextual examples</button>
-            <p class="hint">Optional AI-selected examples of related consequences or background. These do not establish an explanation of your question.</p>
-            <div id="guideBroaderSteps" class="guide-steps" hidden></div>
-          </section>
         </div>
-      </section>
+        <p id="threadStatus" class="hint" role="status"></p>
+      </div>
     </aside>
   </main>
   <dialog id="studyDialog" aria-labelledby="studyTitle">

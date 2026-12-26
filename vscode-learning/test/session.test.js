@@ -104,3 +104,18 @@ test("session does not accept invalid page identifiers", () => {
   assert.throws(() => s.setPage(0), /Invalid page/);
   assert.throws(() => s.setPage("3"), /Invalid page/);
 });
+
+test("restore sanitizes and bounds saved turns", () => {
+  const s = new TutorSession();
+  s.restore([
+    { page: 0, question: "bad", answer: "bad" },
+    { page: 2, passage: "p2", question: "q2", answer: "a2" },
+    { page: 3, passage: "p3", question: "q3", answer: "a3" },
+    { page: 4, passage: "p4", question: "q4", answer: "a4" },
+    { page: 5, passage: "p5", question: "q5", answer: "a".repeat(5000) }
+  ]);
+  assert.equal(s.turns.length, 3);
+  assert.deepEqual(s.turns.map(t => t.page), [3, 4, 5]);
+  assert.equal(s.turns.at(-1).answer.length, 2500);
+  assert.match(s.history(), /PDF page: 5/);
+});

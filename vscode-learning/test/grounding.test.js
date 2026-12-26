@@ -370,3 +370,32 @@ test("a malformed draft and review share the retry limit and fail closed", async
   await assert.rejects(groundedAnswer({ prompt: "Explain.", sources, ...model }), /invalid support/);
   assert.equal(model.prompts.length, 3);
 });
+
+test("socratic mode returns an accepted guiding hint and omits a rejected hint", async () => {
+  const draft = {
+    claims: [{ text: "The eastern plot yielded less grain.", sources: ["s1"] }],
+    example: null,
+    context: "",
+    hintQuestion: "What difference between the two plots does the text mention?"
+  };
+  const accepted = await groundedAnswer({
+    prompt: "Guide me.",
+    question: "Why did yields differ?",
+    mode: "socratic",
+    sources,
+    ...mock(draft, { reviews: [supported(1)], hintAccepted: true })
+  });
+  assert.equal(accepted.claims.length, 1);
+  assert.equal(accepted.hint, draft.hintQuestion);
+  assert.match(accepted.text, /Think about this/);
+
+  const rejected = await groundedAnswer({
+    prompt: "Guide me.",
+    question: "Why did yields differ?",
+    mode: "socratic",
+    sources,
+    ...mock(draft, { reviews: [supported(1)], hintAccepted: false })
+  });
+  assert.equal(rejected.hint, "");
+  assert.doesNotMatch(rejected.text, /Think about this/);
+});

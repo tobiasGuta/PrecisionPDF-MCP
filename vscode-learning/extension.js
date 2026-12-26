@@ -116,7 +116,9 @@ async function openLearningMode(context, uri, citation) {
   const uv = vscode.workspace.getConfiguration("precisionpdfLearning").get("uvPath") || "uv";
   const backend = { uv, repo, ...picked };
   const positionKey = "precisionpdf.position:" + path.join(picked.root, picked.filename);
+  const historyKey = "precisionpdf.history:" + path.join(picked.root, picked.filename);
   const position = context.workspaceState.get(positionKey);
+  const savedTurns = [];
   const ocr = new Map();
   let ocrVersion;
   let ocrRevision = 0;
@@ -128,6 +130,41 @@ async function openLearningMode(context, uri, citation) {
   let loadSerial = 0;
   let recapSerial = 0;
   let tutor;
+
+  function persistHistory() {
+    if (!pageData) return;
+    void context.workspaceState.update(historyKey, {
+      fingerprint: pageData.sha256,
+      pins: pins.slice(0, 3),
+      turns: savedTurns.slice(-15),
+      sessionTurns: session.turns.slice(-3)
+    }).then(undefined, () => {});
+  }
+
+  function clearHistory() {
+    savedTurns.length = 0;
+    void context.workspaceState.update(historyKey, undefined).then(undefined, () => {});
+  }
+
+  function restoreHistory(loaded) {
+    if (!loaded) return;
+    const saved = context.workspaceState.get(historyKey);
+    if (!saved || saved.fingerprint !== loaded.sha256) return;
+    const restoredPins = Array.isArray(saved.pins)
+      ? saved.pins.filter(pin => pin && pin.fingerprint === loaded.sha256).slice(0, 3)
+      : [];
+    if (restoredPins.length) {
+      pins.splice(0, pins.length, ...restoredPins);
+      send({ type: "pins", pins });
+    }
+    session.restore(saved.sessionTurns || []);
+    const restoredTurns = Array.isArray(saved.turns) ? saved.turns.slice(-15) : [];
+    savedTurns.splice(0, savedTurns.length, ...restoredTurns);
+    tutor.restoreAnswers(savedTurns);
+    if (savedTurns.length) {
+      send({ type: "thread-restore", turns: savedTurns.map(({ citations, cardDraft, ...pub }) => pub) });
+    }
+  }
 
   const send = (message) => { if (!disposed) void panel.webview.postMessage(message); };
   const speech = new SpeechService({ repo, send });
@@ -181,6 +218,7 @@ async function openLearningMode(context, uri, citation) {
         pins.length = 0;
         session.reset();
         tutor.clearAnswers();
+        clearHistory();
         speech.stop();
         send({ type: "thread-reset", reason: "The PDF changed. Start a new discussion." });
       }
@@ -210,6 +248,11 @@ async function openLearningMode(context, uri, citation) {
     isPageLoading: () => Boolean(pageRequest),
     isGuidedWorking: () => guided.isWorking(),
     isDisposed: () => disposed,
+    onTurnSaved: record => {
+      savedTurns.push(record);
+      if (savedTurns.length > 15) savedTurns.splice(0, savedTurns.length - 15);
+      persistHistory();
+    },
   });
 
   const study = attachStudy({ vscode, state: context.workspaceState, key: path.join(picked.root, picked.filename),
@@ -239,6 +282,15 @@ async function openLearningMode(context, uri, citation) {
   panel.webview.onDidReceiveMessage((message) => {
     if (!message || typeof message.type !== "string") return;
     if (guided.handle(message) || study.handle(message)) return;
+    if (message.type === "copyText") {
+      if (typeof message.text === "string" && message.text.trim()) copy(message.text.slice(0, 16000));
+      return;
+    }
+    if (message.type === "tutorSaveCard") {
+      try { study.draftFromTurn(tutor.getCardDraft(message.turnId)); }
+      catch (error) { send({ type: "reader-notice", message: error.message }); }
+      return;
+    }
     if (message.type === "comparisonChoose") {
       if (!tutor.isBusy()) void tutor.chooseComparison().catch(error => send({ type: "tutor-status", message: error.message }));
       return;
@@ -298,17 +350,23 @@ async function openLearningMode(context, uri, citation) {
     if (message.type === "ready") {
       study.publish();
       void (async () => {
+        let initial = null;
         if (citation) {
           try {
             await guided.verifySource(citation, citation.fingerprint);
             send({ type: "evidence-source", step: citation, fingerprint: citation.fingerprint });
+            initial = pageData;
           } catch (error) {
             send({ type: "reader-notice", message: error.message });
           }
-          return;
+        } else {
+          if (position?.page > 1) {
+            const loaded = await load(position.page, { restore: position, zoom: position.zoom });
+            if (loaded?.sha256 === position.fingerprint) initial = loaded;
+          }
+          if (!initial) initial = await load(1, { restore: position, zoom: position?.zoom });
         }
-        if (position?.page > 1 && (await load(position.page, { restore: position, zoom: position.zoom }))?.sha256 === position.fingerprint) return;
-        await load(1, { restore: position, zoom: position?.zoom });
+        restoreHistory(initial);
       })();
     }
     if (message.type === "navigate" && !tutor.isBusy()) void load(message.page, { zoom: message.zoom });
@@ -357,6 +415,7 @@ async function openLearningMode(context, uri, citation) {
         if (!pin) return send({ type: "reader-notice", message: "Select a shorter passage." });
         pins.push(pin);
         send({ type: "pins", pins });
+        persistHistory();
       } else {
         send({ type: "reader-notice", message: "Remove a pinned passage before adding another." });
       }
@@ -365,10 +424,12 @@ async function openLearningMode(context, uri, citation) {
         message.number >= 0 && message.number < pins.length) {
       pins.splice(message.number, 1);
       send({ type: "pins", pins });
+      persistHistory();
     }
     if (message.type === "reset" && !tutor.isBusy()) {
       session.reset();
       tutor.clearAnswers();
+      clearHistory();
       speech.stop();
       send({ type: "thread-reset", reason: "New discussion started." });
     }

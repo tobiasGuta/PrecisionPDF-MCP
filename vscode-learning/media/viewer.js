@@ -5,8 +5,21 @@ const el = (id) => document.getElementById(id);
 const stage = el("stage");
 const overlay = el("overlay");
 const reader = stage.parentElement;
+let guiding = false;
+const isGuidedScope = (s = el("tutorScope").value) => s.startsWith("guide-");
 const guidedUI = globalThis.setupPrecisionPDFGuided({ host, el, overlay, highlight, scope: guideScope, remember,
-  stopNarration: () => { speechUI.stopTurn("guide"); speechUI.stopTurn("recap"); } });
+  stopNarration: () => { speechUI.stopTurn("guide"); speechUI.stopTurn("recap"); },
+  onBusyChange: (busy, succeeded) => {
+    guiding = busy;
+    el("question").readOnly = busy;
+    el("stopAsk").hidden = !busy;
+    if (!busy && succeeded) { el("question").value = ""; resizeQuestion(); }
+    setControls();
+    if (busy || succeeded) el("guidePanel").scrollIntoView({ block: "nearest", behavior: "smooth" });
+  },
+  onVisibilityChange: updateEmptyState,
+  onClear: () => { setRecap(null); guideSource = null; setControls(); },
+  getGrounding: () => el("tutorGrounding").value });
 const findUI = globalThis.setupPrecisionPDFFind({ host, el, highlight, remember,
   clear: () => clearHighlight("found") });
 const speechUI = globalThis.setupPrecisionPDFSpeech({ host, onSpan: followSpeech, continuePlayback: continueRecap });
@@ -41,7 +54,31 @@ const tutorUI = globalThis.setupPrecisionPDFTutor({
     if (!preserveSelection) currentContext = "";
     updateComposerContext();
   },
+  onThreadChange: updateEmptyState,
+  onRetry: ({ question, scope }) => {
+    el("question").value = question || "";
+    const nextScope = scope === "visual" && !region ? "page" : (scope || "page");
+    el("tutorScope").value = nextScope;
+    selectScope();
+    resizeQuestion();
+    el("question").focus();
+  },
+  onAnswerHint: () => {
+    if (el("tutorPane").hidden) el("assistantToggle").click();
+    el("question").focus();
+  },
 });
+
+function updateEmptyState() {
+  el("threadEmpty").hidden = el("thread").children.length > 0 || !el("guidePanel").hidden;
+  setControls();
+}
+
+function resizeQuestion() {
+  const q = el("question");
+  q.style.height = "auto";
+  q.style.height = Math.min(q.scrollHeight, 140) + "px";
+}
 
 function requestSource() {
   return { page: page?.page, fingerprint: page?.sha256,
@@ -101,8 +138,9 @@ function followSpeech(span) {
 }
 
 function guideScope() {
-  if (el("guideScope").value === "range") return { start: el("guideFirst").value, end: el("guideLast").value };
-  if (el("guideScope").value !== "section" || !page) return {};
+  const scope = el("tutorScope").value;
+  if (scope === "guide-range") return { start: el("guideFirst").value, end: el("guideLast").value };
+  if (scope !== "guide-section" || !page) return {};
   const currentIndex = sections.findLastIndex(item => item.page <= page.page);
   if (currentIndex === -1) return { start: page.page, end: page.page };
   const current = sections[currentIndex];
@@ -118,7 +156,7 @@ function setZoom(value) {
 }
 
 function jump(number, save = true) {
-  if (!page || answering || loading) return;
+  if (!page || answering || guiding || loading) return;
   if (!Number.isInteger(number) || number < 1 || number > page.pages) {
     el("notice").textContent = "Enter a PDF page from 1 to " + page.pages + ".";
     return;
@@ -130,13 +168,20 @@ function jump(number, save = true) {
 
 function setControls() {
   const selected = !loading && selectedStart >= 0 && selectedEnd >= 0;
+  const busy = answering || guiding;
   el("quote").disabled = !selected;
   el("clear").disabled = !selected;
-  el("newThread").disabled = answering || !el("thread").children.length;
-  el("zoom").disabled = loading || answering;
-  el("visualSelect").disabled = loading || answering;
-  el("comparisonChoose").disabled = answering;
-  el("ocr").disabled = loading || answering;
+  el("newThread").disabled = busy || (el("thread").children.length === 0 && el("guidePanel").hidden);
+  el("guideClear").disabled = guiding;
+  el("zoom").disabled = loading || busy;
+  el("visualSelect").disabled = loading || busy;
+  el("composerVisual").disabled = loading || busy;
+  el("comparisonChoose").disabled = busy;
+  el("ocr").disabled = loading || busy;
+  el("tutorScope").disabled = busy;
+  el("guideApproach").disabled = busy;
+  el("guideFirst").disabled = busy;
+  el("guideLast").disabled = busy;
   el("pin").disabled = !selected;
   speechUI.setAvailable(0, !loading && Boolean(page?.words.length));
   el("studyStart").disabled = loading || !page?.words.length;
@@ -145,26 +190,117 @@ function setControls() {
   el("studyGuide").hidden = loading || !guideSource || guideSource.page !== page?.page ||
     guideSource.fingerprint !== page.sha256;
   el("guideSpeech").hidden = el("studyGuide").hidden || !guideSource.narrationAvailable;
-  el("ask").disabled = loading || answering || !page;
-  el("prev").disabled = loading || answering || !page || page.page <= 1;
-  el("next").disabled = loading || answering || !page || page.page >= page.pages;
+  el("ask").disabled = loading || busy || !page;
+  el("prev").disabled = loading || busy || !page || page.page <= 1;
+  el("next").disabled = loading || busy || !page || page.page >= page.pages;
 }
 
 function selectScope() {
   const scope = el("tutorScope").value;
+  const guided = isGuidedScope(scope);
+  const exact = guided && el("guideApproach").value === "exact";
   el("comparisonControls").hidden = scope !== "comparison";
-  el("tutorGrounding").disabled = scope === "visual";
-  el("copy").disabled = scope === "visual" || scope === "comparison";
+  el("guideOptionsBar").hidden = !guided;
+  el("guideRange").hidden = scope !== "guide-range";
+  if (scope === "guide-range" && page && !el("guideFirst").value) {
+    el("guideFirst").value = page.page;
+    el("guideLast").value = page.page;
+  }
+  el("tutorGrounding").disabled = exact;
+  const hideCopy = scope === "visual" || scope === "comparison" || guided;
+  el("copy").disabled = hideCopy;
+  el("copy").hidden = hideCopy;
+  el("askLabel").textContent = exact ? "Find" : guided ? "Analyze" : scope === "comparison" ? "Compare" : scope === "visual" ? "Explain" : "Ask";
+  el("question").placeholder = exact
+    ? "Enter an exact word or phrase to find…"
+    : guided
+      ? "What would you like to find or analyze across these pages?"
+      : scope === "comparison"
+        ? "Ask how the selected PDFs compare on a topic…"
+        : scope === "visual"
+          ? "Ask about a label, symbol, or trend in the selected region…"
+          : "Ask about this page or highlighted passage…";
+  if (scope === "visual") {
+    if (!region && !loading && page && !selectingRegion) setRegionMode(true);
+  } else if (selectingRegion) {
+    setRegionMode(false);
+  }
+  updateComposerContext();
 }
 el("tutorScope").addEventListener("change", selectScope);
+el("guideApproach").addEventListener("change", selectScope);
+el("composerVisual").addEventListener("click", () => {
+  if (loading || answering || guiding || !page) return;
+  if (selectingRegion) {
+    setRegionMode(false);
+    if (!region && el("tutorScope").value === "visual") {
+      el("tutorScope").value = "page";
+      selectScope();
+    }
+  } else {
+    el("tutorScope").value = "visual";
+    selectScope();
+    setRegionMode(true);
+  }
+});
+el("visualReselect").addEventListener("click", () => {
+  if (!loading && !answering && !guiding && page) setRegionMode(true);
+});
 el("comparisonChoose").addEventListener("click", () => host.postMessage({ type: "comparisonChoose" }));
+
+function hideSelectionPopover() {
+  el("selectionPopover").hidden = true;
+}
+
+function positionSelectionPopover() {
+  const pop = el("selectionPopover");
+  if (loading || !page || selectedStart < 0 || selectedEnd < 0 || selectingRegion) {
+    pop.hidden = true;
+    return;
+  }
+  const min = Math.min(selectedStart, selectedEnd);
+  const max = Math.max(selectedStart, selectedEnd);
+  let minLeft = Infinity;
+  let maxRight = -Infinity;
+  let minTop = Infinity;
+  let maxBottom = -Infinity;
+  for (let i = min; i <= max; i++) {
+    const node = overlay.children[i];
+    if (!node) continue;
+    const l = parseFloat(node.style.left) / 100 * stage.clientWidth;
+    const t = parseFloat(node.style.top) / 100 * stage.clientHeight;
+    const w = parseFloat(node.style.width) / 100 * stage.clientWidth;
+    const h = parseFloat(node.style.height) / 100 * stage.clientHeight;
+    minLeft = Math.min(minLeft, l);
+    maxRight = Math.max(maxRight, l + w);
+    minTop = Math.min(minTop, t);
+    maxBottom = Math.max(maxBottom, t + h);
+  }
+  if (!Number.isFinite(minLeft)) { pop.hidden = true; return; }
+  el("popDefine").hidden = el("definitionStart").disabled;
+  pop.hidden = false;
+  const popW = pop.offsetWidth || 240;
+  const popH = pop.offsetHeight || 34;
+  const center = (minLeft + maxRight) / 2;
+  const left = Math.max(8, Math.min(center - popW / 2, Math.max(8, stage.clientWidth - popW - 8)));
+  const top = minTop >= popH + 12 ? minTop - popH - 8 : Math.min(stage.clientHeight - popH - 8, maxBottom + 8);
+  pop.style.left = Math.round(left) + "px";
+  pop.style.top = Math.round(Math.max(4, top)) + "px";
+}
 
 function setRegionMode(active) {
   selectingRegion = active;
   regionStart = null;
   overlay.classList.toggle("select-region", active);
   el("visualSelect").setAttribute("aria-pressed", String(active));
-  if (active) el("notice").textContent = "Drag a box around a figure, chart, or equation. Include its caption if helpful.";
+  el("composerVisual").setAttribute("aria-pressed", String(active));
+  if (active) {
+    hideSelectionPopover();
+    el("notice").textContent = "Drag a box around a figure, chart, or equation. Include its caption if helpful.";
+  } else if (el("notice").textContent.startsWith("Drag a box around")) {
+    el("notice").textContent = "";
+  }
+  updateComposerContext();
 }
 
 function showRegion(box) {
@@ -277,12 +413,70 @@ function selectionText() {
   return page.words.slice(first, last + 1).map((w) => w[4]).join(" ").slice(0, 2500);
 }
 
+function updateStarterCards() {
+  const cards = document.querySelectorAll(".starter-card");
+  if (cards.length < 4) return;
+  const passage = selectionText() || currentContext;
+  let specs;
+  if (region) {
+    specs = [
+      { title: "Walk through diagram", desc: "Explain the visible steps and flow", prompt: "Walk through what this figure shows step by step.", scope: "visual", grounding: "strict" },
+      { title: "Explain labels & axes", desc: "Break down every visible label or symbol", prompt: "Explain the key labels, axes, and symbols in this figure.", scope: "visual", grounding: "strict" },
+      { title: "Compare with broader context", desc: "Visual facts plus separate background", prompt: "Explain what this figure shows and compare it with related concepts.", scope: "visual", grounding: "contextual" },
+      { title: "Check understanding", desc: "Practice recall on this page", action: "study" },
+    ];
+  } else if (passage) {
+    const canDefine = passage.length <= 120 && passage.trim().split(/\s+/).length <= 12;
+    specs = [
+      { title: "Explain simply", desc: "Plain language with a practical example", prompt: "Explain this passage simply, with a practical example.", scope: "selection", grounding: "strict" },
+      { title: "Check understanding", desc: "Quiz yourself on this selection", action: "study" },
+      { title: "Pin for comparison", desc: "Keep this quote while reading ahead", action: "pin" },
+      canDefine
+        ? { title: "Find definition", desc: "Look up this term in the PDF", action: "define" }
+        : { title: "Summarize passage", desc: "Distill the core point concisely", prompt: "Summarize the core point of this passage concisely.", scope: "selection", grounding: "strict" },
+    ];
+  } else {
+    specs = [
+      { title: "Explain with example", desc: "Break down this page clearly", prompt: "Explain the main concept on this page simply, with a practical example.", scope: "page", grounding: "strict" },
+      { title: "Key takeaways", desc: "Extract core ideas and definitions", prompt: "Summarize the main ideas and key terms on this page.", scope: "page", grounding: "strict" },
+      { title: "Analyze whole PDF", desc: "Source-verified tour across all pages", prompt: "What are the main ideas in this document?", scope: "guide-all", grounding: "strict" },
+      { title: "Check understanding", desc: "Practice recall on this page", action: "study" },
+    ];
+  }
+  specs.forEach((spec, index) => {
+    const card = cards[index];
+    if (!card) return;
+    delete card.dataset.action;
+    delete card.dataset.prompt;
+    delete card.dataset.scope;
+    delete card.dataset.grounding;
+    if (spec.action) card.dataset.action = spec.action;
+    if (spec.prompt) card.dataset.prompt = spec.prompt;
+    if (spec.scope) card.dataset.scope = spec.scope;
+    if (spec.grounding) card.dataset.grounding = spec.grounding;
+    const titleEl = card.querySelector(".starter-title");
+    const descEl = card.querySelector(".starter-desc");
+    if (titleEl) titleEl.textContent = spec.title;
+    if (descEl) descEl.textContent = spec.desc;
+  });
+}
+
 function updateComposerContext() {
   const passage = selectionText() || currentContext;
   const source = page ? "Page " + page.page : "Opening PDF…";
-  el("composerContext").textContent = source + (passage ? " · Selected passage" : "");
+  const showVisual = Boolean(region) || el("tutorScope").value === "visual" || selectingRegion;
+  el("composerContext").textContent = source + (region ? " · Image region" : passage ? " · Selection" : "");
+  el("selectionLabel").textContent = page ? "Selected passage · Page " + page.page : "Selected passage";
   el("selection").textContent = passage;
   el("selection").hidden = !passage;
+  el("selectionWrap").hidden = !passage;
+  el("visualPillText").textContent = region
+    ? (page ? "Image region · Page " + page.page : "Image region")
+    : "Drag a box on the PDF to select a graph or figure";
+  el("visualPill").classList.toggle("pending", !region);
+  el("visualPill").hidden = !showVisual;
+  el("visualReselect").hidden = !region;
+  updateStarterCards();
 }
 
 function drawSelection() {
@@ -300,6 +494,7 @@ function resetSelection() {
   selectedStart = -1;
   selectedEnd = -1;
   dragging = false;
+  hideSelectionPopover();
   drawSelection();
 }
 
@@ -322,7 +517,6 @@ function render(data, restore) {
   region = null;
   showRegion(null);
   setRegionMode(false);
-  el("visualScope").disabled = true;
   if (el("tutorScope").value === "visual") {
     el("tutorScope").value = "page";
     selectScope();
@@ -337,14 +531,19 @@ function render(data, restore) {
   image.style.aspectRatio = data.width + " / " + data.height;
   el("pageNumber").value = data.page;
   el("pageNumber").max = data.pages;
+  el("guideFirst").max = data.pages;
+  el("guideLast").max = data.pages;
   if (data.sections) {
     sections = data.sections;
     const select = el("outline");
     select.replaceChildren(new Option("PDF outline", ""));
     for (const item of sections) select.add(new Option("  ".repeat(Math.min(item.level - 1, 10)) + item.title, item.page));
     select.hidden = !sections.length;
-    el("guideScope").options[1].disabled = !sections.length;
-    if (!sections.length && el("guideScope").value === "section") el("guideScope").value = "all";
+    el("guideSectionOption").disabled = !sections.length;
+    if (!sections.length && el("tutorScope").value === "guide-section") {
+      el("tutorScope").value = "guide-all";
+      selectScope();
+    }
   }
   el("ocr").hidden = data.words.length > 0 && !data.ocr;
   el("ocrLanguage").hidden = el("ocr").hidden;
@@ -396,6 +595,8 @@ function render(data, restore) {
   // A previous page's passage must not be treated as evidence on this page.
   currentContext = "";
   resetSelection();
+  updateEmptyState();
+  studyUI.updatePageCue(data.page);
   reader.scrollTo({ top: scroll, left });
   savePosition();
   if (data.ocr) el("notice").textContent = "OCR text · check quotations against the page.";
@@ -413,6 +614,8 @@ overlay.addEventListener("pointerdown", (event) => {
   const word = event.target.closest(".word");
   if (loading || !word || event.button !== 0) return;
   event.preventDefault();
+  if (el("notice").textContent === "Image region selected.") el("notice").textContent = "";
+  hideSelectionPopover();
   selectedStart = Number(word.dataset.index);
   selectedEnd = selectedStart;
   dragging = true;
@@ -470,12 +673,13 @@ window.addEventListener("pointerup", event => {
     region = box;
     showRegion(region);
     if (el("tutorPane").hidden) el("assistantToggle").click();
-    guidedUI.setMode("manual");
-    el("visualScope").disabled = false;
+    guidedUI.pause();
     el("tutorScope").value = "visual";
     selectScope();
+    updateComposerContext();
     el("notice").textContent = "Image region selected.";
     el("question").value = "";
+    resizeQuestion();
     el("question").focus();
     return;
   }
@@ -490,6 +694,7 @@ window.addEventListener("pointerup", event => {
   const selection = selectionText();
   currentContext = selection;
   updateComposerContext();
+  positionSelectionPopover();
 });
 window.addEventListener("blur", () => { dragging = false; });
 
@@ -513,13 +718,6 @@ el("pageNumber").addEventListener("keydown", event => {
   if (event.key === "Enter") jump(Number(event.target.value));
 });
 el("outline").addEventListener("change", event => jump(Number(event.target.value)));
-el("guideScope").addEventListener("change", event => {
-  el("guideRange").hidden = event.target.value !== "range";
-  if (page && !el("guideFirst").value) {
-    el("guideFirst").value = page.page;
-    el("guideLast").value = page.page;
-  }
-});
 el("zoom").addEventListener("change", event => {
   if (!page || loading || answering) return;
   setZoom(Number(event.target.value));
@@ -555,55 +753,180 @@ window.addEventListener("keydown", event => {
   if (event.key === "ArrowRight") { event.preventDefault(); navigate(1); }
 });
 
-el("guidedMode").addEventListener("click", () => speechUI.stop());
 el("listenFollow").addEventListener("change", () => {
   if (!el("listenFollow").checked) clearHighlight("spoken");
 });
 el("prev").addEventListener("click", () => navigate(-1));
 el("next").addEventListener("click", () => navigate(1));
-el("clear").addEventListener("click", () => {
+function clearActiveSelection() {
   currentContext = "";
   resetSelection();
   host.postMessage({ type: "selectionCleared" });
+}
+el("clear").addEventListener("click", clearActiveSelection);
+el("clearSelectionInline").addEventListener("click", clearActiveSelection);
+el("popAsk").addEventListener("click", () => {
+  if (el("tutorPane").hidden) el("assistantToggle").click();
+  el("question").focus();
+});
+el("popStudy").addEventListener("click", () => el("studyStart").click());
+el("popPin").addEventListener("click", () => el("pin").click());
+el("popDefine").addEventListener("click", () => el("definitionStart").click());
+el("popListen").addEventListener("click", () => el("selectionSpeech").querySelector("button")?.click());
+el("popQuote").addEventListener("click", () => el("quote").click());
+el("popClear").addEventListener("click", clearActiveSelection);
+
+const mainEl = document.querySelector("main");
+const resizer = el("paneResizer");
+const savedState = host.getState?.() || {};
+function applyTutorWidth(px) {
+  if (typeof px === "number" && Number.isFinite(px)) {
+    const clamped = Math.max(300, Math.min(px, Math.max(300, window.innerWidth - 285)));
+    mainEl.style.setProperty("--tutor-width", Math.round(clamped) + "px");
+    return Math.round(clamped);
+  }
+  mainEl.style.removeProperty("--tutor-width");
+  return null;
+}
+if (savedState.tutorWidth) applyTutorWidth(savedState.tutorWidth);
+let resizing = false;
+resizer.addEventListener("pointerdown", event => {
+  if (event.button !== 0 || mainEl.classList.contains("reading-only")) return;
+  event.preventDefault();
+  resizing = true;
+  resizer.classList.add("dragging");
+  resizer.setPointerCapture(event.pointerId);
+});
+resizer.addEventListener("pointermove", event => {
+  if (!resizing) return;
+  const rect = mainEl.getBoundingClientRect();
+  applyTutorWidth(rect.right - event.clientX);
+});
+resizer.addEventListener("pointerup", event => {
+  if (!resizing) return;
+  resizing = false;
+  resizer.classList.remove("dragging");
+  const rect = mainEl.getBoundingClientRect();
+  const width = applyTutorWidth(rect.right - event.clientX);
+  host.setState?.({ ...(host.getState?.() || {}), tutorWidth: width });
+});
+resizer.addEventListener("pointercancel", () => {
+  resizing = false;
+  resizer.classList.remove("dragging");
+});
+resizer.addEventListener("dblclick", () => {
+  applyTutorWidth(null);
+  host.setState?.({ ...(host.getState?.() || {}), tutorWidth: null });
+});
+resizer.addEventListener("keydown", event => {
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  event.preventDefault();
+  const current = el("tutorPane").getBoundingClientRect().width;
+  const delta = event.key === "ArrowLeft" ? 24 : -24;
+  const width = applyTutorWidth(current + delta);
+  host.setState?.({ ...(host.getState?.() || {}), tutorWidth: width });
+});
+el("clearVisualInline").addEventListener("click", () => {
+  region = null;
+  showRegion(null);
+  setRegionMode(false);
+  if (el("notice").textContent === "Image region selected.") el("notice").textContent = "";
+  if (el("tutorScope").value === "visual") {
+    el("tutorScope").value = "page";
+    selectScope();
+  }
+  updateComposerContext();
+  setControls();
+});
+document.querySelectorAll(".starter-card").forEach(card => {
+  card.addEventListener("click", () => {
+    if (loading || answering || guiding || !page) return;
+    if (card.dataset.action === "study") {
+      el("studyStart").click();
+      return;
+    }
+    if (card.dataset.action === "pin") {
+      el("pin").click();
+      return;
+    }
+    if (card.dataset.action === "define") {
+      el("definitionStart").click();
+      return;
+    }
+    if (card.dataset.scope) {
+      el("tutorScope").value = card.dataset.scope;
+      selectScope();
+    }
+    if (card.dataset.grounding) {
+      el("tutorGrounding").value = card.dataset.grounding;
+    }
+    if (card.dataset.prompt) {
+      el("question").value = card.dataset.prompt;
+      resizeQuestion();
+      el("ask").click();
+    }
+  });
 });
 el("newThread").addEventListener("click", () => {
-  if (answering) return;
+  if (answering || guiding) return;
   currentContext = "";
   resetSelection();
+  guidedUI.clearResults(true);
+  setRecap(null);
+  guideSource = null;
   host.postMessage({ type: "reset" });
 });
+el("question").addEventListener("input", resizeQuestion);
 el("ask").addEventListener("click", () => {
-  if (!page || answering || loading) return;
+  if (!page || answering || guiding || loading) return;
   const question = el("question").value.trim();
   if (!question) { el("threadStatus").textContent = "Enter a question first."; return; }
+  el("threadStatus").textContent = "";
+  const scope = el("tutorScope").value;
+  if (isGuidedScope(scope)) {
+    speechUI.stop();
+    guidedUI.start({ question, approach: el("guideApproach").value, grounding: el("tutorGrounding").value });
+    return;
+  }
+  if (scope === "visual" && !region) {
+    setRegionMode(true);
+    el("threadStatus").textContent = "Drag a box around a graph, figure, or equation on the PDF first.";
+    return;
+  }
   answering = true;
   tutorUI.resetTurnState();
   el("question").readOnly = true;
   el("stopAsk").hidden = false;
   setControls();
-  const scope = el("tutorScope").value;
   host.postMessage({ type: "ask", ...requestSource(), scope, grounding: el("tutorGrounding").value, question,
     ...(scope === "visual" ? { box: region } : {}) });
 });
 el("question").addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+  if (event.key === "Enter" && (event.ctrlKey || event.metaKey || (!event.shiftKey && !event.isComposing))) {
     event.preventDefault();
     el("ask").click();
   }
 });
 el("copy").addEventListener("click", () => {
-  if (!page || loading || answering) return;
+  if (!page || loading || answering || guiding) return;
   host.postMessage({ type: "copy", ...requestSource(), scope: el("tutorScope").value, grounding: el("tutorGrounding").value,
     question: el("question").value });
 });
 
-el("stopAsk").addEventListener("click", () => host.postMessage({ type: "cancelAsk" }));
+el("stopAsk").addEventListener("click", () => {
+  if (answering) host.postMessage({ type: "cancelAsk" });
+  else if (guiding) {
+    host.postMessage({ type: "guideCancel" });
+    el("guideStatus").textContent = "Cancelling analysis…";
+  }
+});
 
 function finishTurn(success) {
   tutorUI.finishTurn(success, () => {
     answering = false;
     el("stopAsk").hidden = true;
     el("question").readOnly = false;
+    if (success) resizeQuestion();
     setControls();
   });
 }
@@ -710,6 +1033,8 @@ window.addEventListener("message", (event) => {
     el("notice").textContent = message.message;
   } else if (message.type === "thread-reset") {
     tutorUI.clearThread(message.reason, message.preserveSelection === true);
+  } else if (message.type === "thread-restore") {
+    tutorUI.restoreTurns(message.turns || []);
   } else if (message.type === "context-updated") {
     updateComposerContext();
   } else if (message.type === "thinking") {
@@ -729,5 +1054,7 @@ window.addEventListener("message", (event) => {
   }
 });
 
+selectScope();
 setControls();
+updateEmptyState();
 host.postMessage({ type: "ready" });

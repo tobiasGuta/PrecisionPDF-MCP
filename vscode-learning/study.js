@@ -64,7 +64,21 @@ function attachStudy({ vscode, state, key, send, currentPage, reveal, checkSourc
   const recorded = new Map();
   const storageKey = "precisionpdf.study:" + key;
   const cards = () => state.get(storageKey) || [];
-  const publish = () => send({ type: "study-count", due: cards().filter(card => card.due <= Date.now()).length });
+  const publish = () => {
+    const now = Date.now();
+    const duePages = {};
+    const savedPages = {};
+    let due = 0;
+    for (const card of cards()) {
+      const p = card.source?.page;
+      if (Number.isInteger(p) && p > 0) {
+        savedPages[p] = (savedPages[p] || 0) + 1;
+        if (card.due <= now) duePages[p] = (duePages[p] || 0) + 1;
+      }
+      if (card.due <= now) due++;
+    }
+    send({ type: "study-count", due, duePages, savedPages });
+  };
   const mutate = fn => {
     const updated = (writes.get(storageKey) || Promise.resolve()).catch(() => {}).then(async () => {
       await state.update(storageKey, fn(cards()));
@@ -111,6 +125,15 @@ function attachStudy({ vscode, state, key, send, currentPage, reveal, checkSourc
         publish();
         send({ type: "study-cards", cards: cards() });
         break;
+      case "studyReviewPage": {
+        const pageNum = Number(message.page);
+        const now = Date.now();
+        const matching = cards().filter(card => card.source?.page === pageNum);
+        const next = matching.find(card => card.due <= now) || matching[0];
+        if (next) send({ type: "study-review-card", card: next });
+        else send({ type: "study-cards", cards: cards() });
+        break;
+      }
       case "studyReveal": {
         const entry = draft?.id === message.id ? draft : cards().find(card => card.id === message.id);
         if (!entry) throw new Error("This source is no longer available.");
@@ -235,10 +258,27 @@ function attachStudy({ vscode, state, key, send, currentPage, reveal, checkSourc
     }
   }
 
+  function draftFromTurn(entry) {
+    if (busy()) throw new Error("Wait for the current request to finish.");
+    if (!entry?.source?.quote?.trim()) throw new Error("No verifiable source passage is available for this answer.");
+    if (entry.source.quote.length > 12000) throw new Error("Select a smaller passage for this check.");
+    draft = { source: entry.source, id: randomUUID() };
+    draftProgress = {};
+    send({
+      type: "study-draft",
+      ...draft,
+      prompts: PROMPTS,
+      question: String(entry.question || "").trim().slice(0, 600),
+      answer: String(entry.answer || "").trim().slice(0, 3000),
+      autoOpen: true
+    });
+  }
+
   return {
     publish,
+    draftFromTurn,
     handle(message) {
-      if (!["studyStart", "studyOpen", "studyReveal", "studySave", "studyRecord", "studyRate", "studyDelete", "studyFeedback", "studyDraftQuestion", "studyClose"].includes(message.type)) return false;
+      if (!["studyStart", "studyOpen", "studyReviewPage", "studyReveal", "studySave", "studyRecord", "studyRate", "studyDelete", "studyFeedback", "studyDraftQuestion", "studyClose"].includes(message.type)) return false;
       void handle(message).catch(error => send({ type: "study-status", message: error.message }));
       return true;
     }
