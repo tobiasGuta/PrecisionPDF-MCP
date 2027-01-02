@@ -22,7 +22,9 @@ COLORS: dict[str, tuple[float, float, float]] = {
     "pink": (1.0, 0.47, 0.70),
     "orange": (1.0, 0.65, 0.23),
 }
-TOKEN_RE = re.compile(r"[^\W_]+(?:[-‐‑–—'’][^\W_]+)*", flags=re.UNICODE)
+# Keep operators, signs and internal punctuation attached to their source words.
+# Allow users to omit a final prose comma or period when selecting a passage.
+PROSE_END = re.compile(r"(?<=[\w%+#)\]])[.,]$")
 
 
 class AnnotationError(ValueError):
@@ -32,9 +34,9 @@ class AnnotationError(ValueError):
 def _tokens(text: str) -> list[str]:
     normalized = unicodedata.normalize("NFKC", text).replace("\u00ad", "")
     normalized = normalized.replace("\u2018", "'").replace("\u2019", "'")
-    for mark in ("‐", "‑", "–", "—"):
+    for mark in ("‐", "‑", "–", "—", "−"):
         normalized = normalized.replace(mark, "-")
-    return [token.casefold() for token in TOKEN_RE.findall(normalized)]
+    return [PROSE_END.sub("", word).casefold() for word in normalized.split()]
 
 
 def _file_stat_key(stat_result: os.stat_result) -> tuple[int, int, int, int, int]:
