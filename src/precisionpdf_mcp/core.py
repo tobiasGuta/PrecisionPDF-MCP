@@ -5,6 +5,7 @@ Proof-of-concept: horizontal, selectable text. No OCR or fuzzy matching.
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
@@ -37,6 +38,28 @@ def _tokens(text: str) -> list[str]:
     for mark in ("‐", "‑", "–", "—", "−"):
         normalized = normalized.replace(mark, "-")
     return [PROSE_END.sub("", word).casefold() for word in normalized.split()]
+
+
+def matching_word_indices(words: Iterable[str], wanted: list[str]) -> Iterator[list[int]]:
+    """Map normalized matches to whole extracted words for search and annotation."""
+    if not wanted:
+        return
+    tokens = [(token, i) for i, word in enumerate(words) for token in _tokens(word)]
+    for start in range(len(tokens) - len(wanted) + 1):
+        if tokens[start][0] != wanted[0]:
+            continue
+        window = tokens[start:start + len(wanted)]
+        if [t for t, _ in window] != wanted:
+            continue
+        indices = list(dict.fromkeys(idx for _, idx in window))
+        # Reject substring geometry: all tokens belonging to an extracted word
+        # must be selected. Otherwise we'd color unrequested text in that word.
+        if (start and tokens[start - 1][1] == indices[0]) or (
+            start + len(wanted) < len(tokens)
+            and tokens[start + len(wanted)][1] == indices[-1]
+        ):
+            continue
+        yield indices
 
 
 def _file_stat_key(stat_result: os.stat_result) -> tuple[int, int, int, int, int]:
@@ -133,25 +156,11 @@ class PDFWorkspace:
         if not wanted or len(wanted) > 500:
             raise AnnotationError("Quote must contain between 1 and 500 words")
         words: list[Word] = []
-        tokens: list[tuple[str, int]] = []
         for i, entry in enumerate(page.get_text("words", sort=True)):
             x0, y0, x1, y1, raw, block, line, ordinal = entry[:8]
             words.append(Word(i, raw, (x0, y0, x1, y1), block, line, ordinal))
-            for token in _tokens(raw):
-                tokens.append((token, i))
         result = []
-        for start in range(len(tokens) - len(wanted) + 1):
-            window = tokens[start:start + len(wanted)]
-            if [t for t, _ in window] != wanted:
-                continue
-            indices = list(dict.fromkeys(idx for _, idx in window))
-            # Reject substring geometry: all tokens belonging to an extracted word
-            # must be selected. Otherwise we'd color unrequested text in that word.
-            if (start and tokens[start - 1][1] == indices[0]) or (
-                start + len(wanted) < len(tokens)
-                and tokens[start + len(wanted)][1] == indices[-1]
-            ):
-                continue
+        for indices in matching_word_indices((word.text for word in words), wanted):
             chosen = [words[i] for i in indices]
             rects: list[list[float]] = []
             current: list[Word] = []
