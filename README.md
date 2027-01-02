@@ -2,7 +2,7 @@
 
 A local PDF toolkit with an MCP server for reviewable PDF annotations and an optional VS Code Learning Mode extension for reading, exact document search, and AI-assisted explanations.
 
-> **Development build** · Learning Mode 0.9.1 adds [teaching levels, Copilot model selection and source previews](vscode-learning/README.md#adjust-how-the-tutor-explains). Use the [matching branch setup](vscode-learning/README.md#install-in-normal-vs-code-on-fedora-local-vsix). The source checkout also provides a separate [read-only MCP server](#read-only-mcp-for-antigravity-and-codex).
+> **Development build** · Learning Mode 0.9.2 adds [ChatGPT via Codex and Antigravity CLI](vscode-learning/README.md#use-a-signed-in-cli) to the reader. Use the [matching branch setup](vscode-learning/README.md#install-in-normal-vs-code-on-fedora-local-vsix). The source checkout also provides a separate [read-only MCP server](#read-only-mcp-for-antigravity-and-codex).
 
 ## Features
 
@@ -105,7 +105,7 @@ Recent chat turns (up to 15) and pins (up to 3) are saved per PDF in VS Code wor
 ### Provider access, privacy, and limitations
 
 - **Local exact search:** no AI request or additional API key.
-- **AI tutoring and guided explanations** use your [chosen provider](vscode-learning/README.md#choose-a-provider). Click **Copilot ▾** beside **Study assistant** to select Copilot, OpenAI API, Gemini API or Ollama. Provider limits and charges apply. The OpenAI API uses separate billing from ChatGPT. Use **Copy** for manual ChatGPT handoff.
+- **AI tutoring and guided explanations** use your [chosen provider](vscode-learning/README.md#choose-a-provider). Click **Copilot ▾** beside **Study assistant** to select Copilot, ChatGPT via Codex, Antigravity CLI, OpenAI API, Gemini API or Ollama. Provider limits and charges apply. The OpenAI API uses separate billing from ChatGPT. Use **Copy** for manual ChatGPT handoff.
 - The Python PDF-rendering bridge makes no outbound network requests. **PDF text sent to a provider can leave your machine.** Study assistant turns, Guided Reading, and AI study actions ask before sending source text. See [source grounding and comparison](vscode-learning/README.md#source-grounding-and-comparing-passages).
 - Use **OCR this page** for pages without selectable text. OCR requires local Tesseract language data. Password-protected PDFs are unsupported, and complex layouts can affect reading order.
 - Guided analysis can use the whole PDF, an outline section, or a page range. Each run has limits of 60 pages, 350,000 indexed characters, 1,600 excerpts, and 30 analysis batches, plus synthesis and relevance-review requests. Oversized documents are rejected rather than summarized as though fully analyzed.

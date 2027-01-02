@@ -7,7 +7,7 @@ not alter the MCP server or any annotations.
 
 ## Install in normal VS Code on Fedora (local VSIX)
 
-This is the 0.9.1 development build. Use the matching backend from this branch. For a tagged release, use its matching tag and VSIX.
+This is the 0.9.2 development build. Use the matching backend from this branch. For a tagged release, use its matching tag and VSIX.
 
 1. Run these commands in a new directory with Python 3.11+ and uv installed.
 
@@ -27,6 +27,8 @@ Click **Copilot ▾** beside **Study assistant**. This changes the current reade
 | Choice | Setup |
 | --- | --- |
 | Copilot | Use the existing VS Code Language Model API and Copilot access. |
+| ChatGPT via Codex | Sign in with ChatGPT using the Codex CLI. Supports text and image regions with a vision model. |
+| Antigravity CLI | Sign in with the Antigravity CLI. Text only, including locally extracted OCR text. |
 | OpenAI API | Enter a model ID that supports Responses, then an OpenAI API key. API billing is separate from ChatGPT. |
 | Gemini API | Enter a model ID for generateContent without the models/ prefix, then a Gemini API key. |
 | Ollama | Enter an installed model tag. Requests go to 127.0.0.1 port 11434 on the extension host. Use an on-device model for offline work. A local Ollama service can forward requests to cloud models. |
@@ -35,7 +37,18 @@ Use a model that follows structured JSON instructions. Image regions require vis
 
 Each confirmation names the destination. Page chat may send recent discussion, including answers from a previous provider. Use **New chat** first to clear history and pins, or use **Selection only** for one passage. A provider stays fixed through a draft, review and any format retry. Requests never switch automatically. The client limits direct API calls to two minutes each. Cancellation can stop the local wait even if a provider has already processed the request.
 
-For ChatGPT without API setup, use **Copy** in the composer and paste the prompt into a chat after checking the included text. External answers do not go through Learning Mode’s automated checks.
+### Use a signed-in CLI
+
+Install the CLI you plan to use on the machine running the VS Code extension. In a trusted workspace, check its login in a terminal:
+
+- **ChatGPT via Codex** uses the [Codex CLI](https://developers.openai.com/codex/cli/). Run `codex login status`. If needed, run `codex login` and choose ChatGPT. The reader requires ChatGPT authentication and rejects an API-key login. This uses Codex account access and does not open a ChatGPT web conversation.
+- **Antigravity CLI** uses [agy](https://antigravity.google/docs/cli/reference/). Run `agy login --status` and, if needed, `agy login`. For image regions, switch to a provider with vision support.
+
+Select the provider, leave the model blank for its CLI default or enter an available model, then press Enter. For Antigravity, use a name from `agy models`. The reader checks login before saving your choice and again before starting a request sequence. Sign-in does not guarantee model access or remaining quota. If VS Code cannot find a CLI, set `precisionpdfLearning.codexPath` or `precisionpdfLearning.agyPath` in User settings to the absolute executable path reported by `command -v codex` or `command -v agy`.
+
+The CLI manages authentication. No API key goes into the reader for either option. Requests go to cloud services and count against your account limits. After confirmation, each draft, review or retry runs separately with a two-minute timeout. The extension passes prompts over standard input in a fresh temporary directory. It asks for tool-free responses and rejects reported tool actions. Codex runs with read-only sandboxing, ephemeral sessions and user configuration disabled. A selected image crop is a temporary PNG removed when the process closes. Antigravity receives [streaming text input](https://antigravity.google/docs/cli/headless/) with strict permissions. CLIs and providers may retain data outside the temporary directory.
+
+Use current CLI versions that support these options. If you prefer manual chat, **Copy** in the composer lets you review and paste the prompt yourself. External answers do not go through Learning Mode’s automated checks.
 
 ### Adjust how the tutor explains
 
@@ -54,7 +67,7 @@ cd vscode-learning
 npm install
 npm test
 npm run package:vsix
-code --install-extension precisionpdf-learning-0.9.1.vsix
+code --install-extension precisionpdf-learning-0.9.2.vsix
 ```
 
 ## Reading a PDF

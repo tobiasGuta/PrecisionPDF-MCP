@@ -169,6 +169,7 @@ function attachTutor({
         : sources.length + " PDF excerpt(s)" + (history ? " and recent discussion" : "");
       const requestLimit = isVisual ? "two requests" : "three requests, including one retry for an unreadable reply";
       const provider = getProvider();
+      if (isVisual && provider.imageError) throw new Error(provider.imageError);
       const action = "Ask " + provider.name;
       const agreed = await vscode.window.showWarningMessage(
         "Send " + payload + " to " + provider.destination + " for an answer and support assessment (up to " + requestLimit + ")?" +

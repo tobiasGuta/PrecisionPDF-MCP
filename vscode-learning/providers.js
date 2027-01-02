@@ -1,18 +1,24 @@
 "use strict";
 
+const { cliProvider } = require("./cli_provider");
 const names = Object.freeze({
-  copilot: "Copilot", openai: "OpenAI API", gemini: "Gemini API", ollama: "Ollama (127.0.0.1)"
+  copilot: "Copilot", codex: "ChatGPT via Codex", antigravity: "Antigravity CLI",
+  openai: "OpenAI API", gemini: "Gemini API", ollama: "Ollama (127.0.0.1)"
 });
 const preference = "precisionpdf.provider";
 const keyName = id => preference + "." + id + ".key";
 const needsKey = id => id === "openai" || id === "gemini";
+const isCli = id => id === "codex" || id === "antigravity";
+const validChoice = (id, model) => Object.hasOwn(names, id) &&
+  (id === "copilot" || (isCli(id) && model === undefined) || validModel(id, model));
 const validModel = (id, model) => typeof model === "string" && !/^(sk-|AIza|AQ\.)/.test(model) &&
-  (id === "ollama" ? /^[a-zA-Z0-9][\w.:/-]{0,119}$/ : /^[a-zA-Z0-9][\w.-]{0,119}$/).test(model);
+  (id === "antigravity" ? /^[a-zA-Z0-9][\w. ()+-]{0,119}$/ :
+    id === "ollama" ? /^[a-zA-Z0-9][\w.:/-]{0,119}$/ : /^[a-zA-Z0-9][\w.-]{0,119}$/).test(model);
 
 function restoreChoice(context) {
   const saved = context.globalState.get(preference);
   if (!saved) return { id: "copilot" };
-  if (!Object.hasOwn(names, saved.id) || (saved.id !== "copilot" && !validModel(saved.id, saved.model))) {
+  if (!validChoice(saved.id, saved.model)) {
     throw new Error("Invalid saved PDF provider. Choose a provider again.");
   }
   return saved;
@@ -21,7 +27,9 @@ function restoreChoice(context) {
 async function chooseProvider(vscode, context, current) {
   const item = await vscode.window.showQuickPick(Object.entries(names).map(([id, label]) => ({
     id, label, description: id === current.id ? "Current" : "",
-    detail: needsKey(id) ? "Uses a separate API key and quota" :
+    detail: id === "codex" ? "Use codex login with ChatGPT · account limits apply" :
+      id === "antigravity" ? "Use agy login · text only · account limits apply" :
+      needsKey(id) ? "Uses a separate API key and quota" :
       id === "ollama" ? "Use an installed model on the extension host" : "Uses VS Code model access"
   })), { title: "Choose a provider for this reader and future readers" });
   if (!item) return;
@@ -36,13 +44,27 @@ async function chooseProvider(vscode, context, current) {
     if (!selected) return;
     if (selected.model) choice.model = selected.model;
   } else {
+    const cli = isCli(id);
     const model = await vscode.window.showInputBox({
-      title: item.label + " model ID", prompt: "Enter the model ID from your provider or local installation",
-      value: current.id === id ? current.model : "",
-      validateInput: value => validModel(id, value.trim()) ? undefined : "Enter a model ID, without a URL or API key."
+      title: item.label + " model",
+      prompt: cli ? "Press Enter for the CLI default or enter a model from " +
+        (id === "codex" ? "Codex." : "agy models.") : "Enter the model ID from your provider or local installation",
+      value: current.id === id ? current.model || "" : "",
+      validateInput: value => (cli && !value.trim()) || validModel(id, value.trim()) ? undefined : "Enter a model ID, without a URL or API key."
     });
-    if (!model || !validModel(id, model.trim())) return;
-    choice.model = model.trim();
+    if (model === undefined || !validChoice(id, model.trim() || undefined)) return;
+    if (model.trim()) choice.model = model.trim();
+    if (cli) {
+      const provider = cliProvider(vscode, choice, names[id]);
+      try {
+        await vscode.window.withProgress({
+          location: vscode.ProgressLocation.Notification, title: "Checking " + names[id] + " sign-in…", cancellable: true
+        }, (_, token) => provider.checkLogin(token));
+      } catch (error) {
+        vscode.window.showErrorMessage(error.message);
+        return;
+      }
+    }
   }
   if (needsKey(id) && !await context.secrets.get(keyName(id))) {
     const key = await vscode.window.showInputBox({
@@ -173,8 +195,9 @@ async function sendHttp(fetchImpl, choice, request, token, limit) {
 
 // Capture the destination before consent so switching providers cannot redirect a review or retry.
 function providerFor(vscode, secrets, { id, model } = { id: "copilot" }, fetchImpl = globalThis.fetch) {
-  if (!Object.hasOwn(names, id) || (id !== "copilot" && !validModel(id, model))) throw new Error("Invalid PDF provider or model.");
+  if (!validChoice(id, model)) throw new Error("Invalid PDF provider or model.");
   const choice = { id, model };
+  if (isCli(id)) return cliProvider(vscode, choice, names[id]);
   const label = !model ? names[id] : names[id] + " · " + model;
   const destination = id === "ollama" ? label + " (your server may use a cloud model)" : label;
   return {

@@ -2,7 +2,7 @@
   "name": "precisionpdf-learning",
   "displayName": "PrecisionPDF Learning Mode",
   "description": "Local PDF reading and optional AI-assisted explanations for PrecisionPDF-MCP",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "private": true,
   "license": "MIT",
   "engines": {
@@ -44,6 +44,18 @@
           "scope": "machine",
           "default": "",
           "description": "Absolute path to the local PrecisionPDF-MCP Python repository. When missing, the extension prompts you to select it once."
+        },
+        "precisionpdfLearning.codexPath": {
+          "type": "string",
+          "scope": "machine",
+          "default": "codex",
+          "description": "Absolute path to the codex executable on the extension host, or codex to use PATH."
+        },
+        "precisionpdfLearning.agyPath": {
+          "type": "string",
+          "scope": "machine",
+          "default": "agy",
+          "description": "Absolute path to the agy executable on the extension host, or agy to use PATH."
         },
         "precisionpdfLearning.uvPath": {
           "type": "string",
