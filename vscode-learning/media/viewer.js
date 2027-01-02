@@ -1072,7 +1072,7 @@ window.addEventListener("message", (event) => {
   } else if (message.type === "evidence-source") {
     highlight(message, "found");
   } else if (message.type === "tutor-reviewing") {
-    tutorUI.setReviewing();
+    tutorUI.setReviewing(message.repairing);
   } else if (message.type === "tutor-answer") {
     tutorUI.renderAnswer(message);
   } else if (message.type === "reader-notice") {

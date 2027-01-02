@@ -2,7 +2,7 @@
   "name": "precisionpdf-learning",
   "displayName": "PrecisionPDF Learning Mode",
   "description": "Local PDF reading and optional AI-assisted explanations for PrecisionPDF-MCP",
-  "version": "0.9.2",
+  "version": "0.9.3",
   "private": true,
   "license": "MIT",
   "engines": {

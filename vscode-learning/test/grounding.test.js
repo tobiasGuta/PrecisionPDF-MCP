@@ -399,3 +399,71 @@ test("socratic mode returns an accepted guiding hint and omits a rejected hint",
   assert.equal(rejected.hint, "");
   assert.doesNotMatch(rejected.text, /Think about this/);
 });
+
+test("layout matching preserves exact word positions, operators and ligatures", async () => {
+  const quote = "Use f ( x ) = x + 1 in the ﬁnal row.";
+  const source = { id: "s", page: 7, start_word: 5, end_word: 17, quote };
+  const model = mock({ claims: [
+    { text: "Definition", sources: ["s"], anchors: [{ sourceId: "s", quote: "f(x)=x+1" }] },
+    { text: "Location", sources: ["s"], anchors: [{ sourceId: "s", quote: "final\nrow." }] }
+  ] }, { reviews: [supported(1), supported(2)] });
+  const answer = await groundedAnswer({ sources: [source], ...model });
+  assert.equal(answer.claims.length, 2);
+  assert.equal(answer.claims[0].sources[0].quote, "f ( x ) = x + 1");
+  assert.equal(answer.claims[0].sources[0].start_word, 6);
+  assert.equal(answer.claims[0].sources[0].end_word, 13);
+  assert.equal(answer.claims[1].sources[0].quote, "ﬁnal row.");
+  for (const bad of ["f(x)=x-1", "f(x)=x+11", "f(x)>x+1", "inthe"]) {
+    const denied = mock({ claims: [{ text: "bad", sources: ["s"], anchors: [{ sourceId: "s", quote: bad }] }] });
+    assert.equal((await groundedAnswer({ sources: [source], ...denied })).notice, UNVERIFIED);
+  }
+});
+
+test("one bounded repair retains verified claims and reviews replacements in their original positions", async () => {
+  const old = { text: "The western yield grew.", sources: ["s2"] };
+  const replacement = { text: "The eastern yield fell.", sources: ["s1"] };
+  const model = mock({ claims: [{ text: "Wrong", sources: ["bad"] }, old] },
+    { reviews: [supported(2)] }, "format error", { claims: [replacement, old], context: "untrusted" },
+    { reviews: [supported(1), supported(2)], contextAccepted: true });
+  const result = await groundedAnswer({ repair: true, mode: "strict", sources, ...model });
+  assert.equal(model.prompts.length, 5);
+  assert.deepEqual(result.claims.map(c => c.text), [replacement.text, old.text]);
+  assert.equal(result.limited, false);
+  assert.doesNotMatch(result.text, /Wrong|untrusted/);
+  assert.match(result.diagnostics.join(" "), /unknown passage ID.*retained 1/);
+});
+
+test("an unverified repair cannot erase a supported answer or leak rejected text", async () => {
+  const initial = { claims: [{ text: "## 1. East\nLess grain.", sources: ["s1"] },
+    { text: "Private draft", sources: ["s1"] }, { text: "## 3. West\nMore grain.", sources: ["s2"] }] };
+  const review = { reviews: [supported(1), { id: 2, status: "insufficient" }, supported(3)] };
+  for (const repair of [[], [{ claims: [{ text: "Private revision", sources: ["s2"] }] },
+    { reviews: [{ id: 1, status: "contradicted" }] }]]) {
+    const model = mock(initial, review, ...repair);
+    const result = await groundedAnswer({ sources, repair: true, ...model });
+    assert.equal(result.claims.length, 2);
+    assert.match(result.text, /## East[\s\S]+## West/);
+    assert.doesNotMatch(JSON.stringify(result), /Private|## 3/);
+    assert.ok(result.limited);
+    assert.ok(model.prompts.length <= 4);
+  }
+});
+
+test("no automatic retries for contradictory, off-topic or scope-conflicting claims", async () => {
+  for (const decision of [{status:"contradicted"},{status:"out-of-scope"}, {status:"supported",relevance:"off-topic"}]) {
+    const model = mock({ claims: [{ text: "Draft", sources: ["s1"] }] }, {reviews: [{ id:1, ...decision }]});
+    const answer = await groundedAnswer({ sources, repair: true, ...model });
+    assert.equal(model.prompts.length, 2);
+    assert.ok(answer.diagnostics.length);
+    assert.equal(answer.text, UNVERIFIED);
+  }
+});
+
+test("failed citation matching can be repaired but still requires a separate review", async () => {
+  const model = mock({ claims: [{ text: "Wrong", sources: ["s1"], anchors:[{ sourceId:"s1", quote:"absent" }] }] },
+    { claims: [{ text: "Less grain.", sources:["s1"] }] }, {reviews:[supported(1)]});
+  const answer = await groundedAnswer({ sources, repair: true, ...model });
+  assert.equal(answer.notice, "");
+  assert.equal(model.prompts.length, 3);
+  assert.equal(answer.claims[0].sources[0].quote, sources[0].quote);
+});

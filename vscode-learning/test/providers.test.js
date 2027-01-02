@@ -67,12 +67,15 @@ for (const id of ["openai", "gemini", "ollama"]) {
   });
 }
 
-test("the provider picker stores only the model and provider in ordinary state", async () => {
+test("the provider picker stores only the model and provider in ordinary state", async t => {
+  t.mock.method(globalThis, "fetch", async () => Response.json({ data: [{ id: "model-1" }] }));
   const state = new Map();
   const keys = new Map();
   const context = { globalState: { get: k => state.get(k), update: (k, v) => state.set(k, v) },
     secrets: { get: k => keys.get(k), store: (k, v) => keys.set(k, v), delete: k => keys.delete(k) } };
-  const vscode = { window: { showQuickPick: items => items.find(x => x.id === "openai"),
+  const vscode = { ProgressLocation: { Notification: 1 }, window: {
+    withProgress: (_, fn) => fn(null, token),
+    showQuickPick: items => items.find(x => x.id === "openai" || x.model === "model-1"),
     showInputBox: options => options.password ? "test-key" : "model-1" } };
   assert.equal(restoreChoice(context).id, "copilot");
   await chooseProvider(vscode, context, restoreChoice(context));
@@ -169,4 +172,19 @@ test("tutor names the destination before any key lookup or model request and kee
   assert.equal(requests.length, 2);
   assert.equal(saved.provider, "OpenAI API · model-1");
   assert.equal(saved.citations[0].quote, quote);
+});
+
+test("Copilot hides a core-only rejection without resending the question", async () => {
+  const denied = { id:"restricted-model", countTokens:()=>1, maxInputTokens:100,
+    sendRequest() { throw new Error("Model is only available to VS Code core."); } };
+  const available = {id:"other"};
+  const vscode = {lm:{selectChatModels:()=>[denied,available]},LanguageModelChatMessage:{User:x=>x},
+    window:{showQuickPick(items) {
+      if (items.some(item=>item.id==="copilot")) return items.find(item=>item.id==="copilot");
+      assert.deepEqual(items.map(item=>item.model),[undefined,"other"]);
+      return undefined;
+    }}};
+  const ask = await providerFor(vscode,null,{id:"copilot",model:denied.id}).connect(token,500);
+  await assert.rejects(ask("text"),/internal use/);
+  await chooseProvider(vscode, {}, {id:"copilot"});
 });

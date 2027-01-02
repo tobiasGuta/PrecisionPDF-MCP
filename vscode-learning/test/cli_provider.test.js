@@ -22,6 +22,24 @@ const fs = require("node:fs");
 const args = process.argv.slice(2);
 const codex = ${id === "codex"};
 const behavior = ${JSON.stringify(behavior)};
+if (args.includes("app-server")) {
+  require("node:readline").createInterface({ input: process.stdin }).on("line", line => {
+    const {id,method,params} = JSON.parse(line);
+    if (method === "initialize") console.log(JSON.stringify({id,result:{}}));
+    if (method === "model/list") console.log(JSON.stringify({id,result:params.cursor ?
+      {data:[{model:"test-model",supportedReasoningEfforts:[{reasoningEffort:"adaptive"}]}]} :
+      {data:[{model:"hidden",hidden:true}],nextCursor:"more"}}));
+  });
+  return;
+}
+if (args.includes("models")) {
+  console.log(JSON.stringify({models:[{id:"Example (High)"}]}));
+  return;
+}
+if (args.includes("/effort")) {
+  console.log(JSON.stringify({response:{available_efforts:["adaptive","low"]}}));
+  return;
+}
 const input = fs.readFileSync(0, "utf8");
 const login = args.includes("login");
 const image = args.includes("--image") && args[args.indexOf("--image")+1];
@@ -67,17 +85,24 @@ for (const id of ["codex", "antigravity"]) {
     const context = { globalState: { get: () => saved, update: (_, data) => { saved = data; } } };
     let saved;
     vscode.ProgressLocation = { Notification: 1 };
-    vscode.window = { showQuickPick: items => items.find(x => x.id === id),
+    vscode.window = { showQuickPick: items => {
+        assert.ok(!items.find(x => x.model === "hidden"));
+        return items.find(x => x.id === id || x.model === model || x.effort === "adaptive");
+      },
       showInputBox: options => { assert.ok(!options.password); return model; },
       withProgress: (_, fn) => fn(null, token) };
     await chooseProvider(vscode, context, { id: "copilot" });
-    assert.deepEqual(restoreChoice(context), { id, model });
+    assert.deepEqual(restoreChoice(context), { id, model, effort: "adaptive" });
     const provider = providerFor(vscode, null, saved);
     assert.match(provider.destination, /cloud account quota/);
     const ask = await provider.connect(token, 16000);
     await ask("example");
     const args = calls().at(-1).args;
     assert.equal(args[args.indexOf("--model")+1], model);
+    if (id === "codex") assert.ok(args.includes('model_reasoning_effort="adaptive"'));
+    else assert.equal(args[args.indexOf("--effort")+1], "adaptive");
+    assert.match(provider.label, /adaptive/);
+    assert.throws(() => providerFor(vscode, null, { id, model, effort: "--config" }), /Invalid/);
     assert.throws(() => providerFor(vscode, null, { id, model: "--help" }), /Invalid/);
   });
 

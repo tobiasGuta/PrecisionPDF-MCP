@@ -447,3 +447,11 @@ main.reading-only .pane-resizer { display: none; }
 #referenceResults { margin-top: 8px; border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
 #referenceList { display: grid; max-height: 140px; overflow: auto; }
 #referenceList button { text-align: left; }
+
+.turn-meta summary { cursor: pointer; }
+.citation-options:not([hidden]) { display: grid; gap: 5px; margin: 8px 0; }
+.citation-options button {
+  white-space: normal; text-align: left; overflow-wrap: anywhere; height: auto; padding: 6px 10px;
+  background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground);
+}
+.citation-options button:hover { background: var(--vscode-button-secondaryHoverBackground); }

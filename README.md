@@ -2,7 +2,7 @@
 
 A local PDF toolkit with an MCP server for reviewable PDF annotations and an optional VS Code Learning Mode extension for reading, exact document search, and AI-assisted explanations.
 
-> **Development build** · Learning Mode 0.9.2 adds [ChatGPT via Codex and Antigravity CLI](vscode-learning/README.md#use-a-signed-in-cli) to the reader. Use the [matching branch setup](vscode-learning/README.md#install-in-normal-vs-code-on-fedora-local-vsix). The source checkout also provides a separate [read-only MCP server](#read-only-mcp-for-antigravity-and-codex).
+> **Development build** · Learning Mode 0.9.3 adds [model selection and CLI thinking effort](vscode-learning/README.md#choose-a-provider), reviewed citation repairs and verification details. Use the [matching branch setup](vscode-learning/README.md#install-in-normal-vs-code-on-fedora-local-vsix). The source checkout also provides a separate [read-only MCP server](#read-only-mcp-for-antigravity-and-codex).
 
 ## Features
 

@@ -1,5 +1,7 @@
 "use strict";
 
+const { codexModels, agyModels, agyEfforts } = require("./model_catalog");
+const { createInterface } = require("node:readline");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs/promises");
 const os = require("node:os");
@@ -16,7 +18,7 @@ function environment(codex) {
   return Object.fromEntries(keys.filter(k => process.env[k] !== undefined).map(k => [k, process.env[k]]));
 }
 
-function run({ executable, command, env }, cwd, args, input, token, timeout) {
+function run({ executable, command, env }, cwd, args, input, token, timeout, onLine) {
   if (token.isCancellationRequested) throw new Error("Request cancelled.");
   return new Promise((resolve, reject) => {
     const group = process.platform !== "win32";
@@ -56,7 +58,15 @@ function run({ executable, command, env }, cwd, args, input, token, timeout) {
       resolve({ ok: code === 0, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() });
     });
     child.stdin.on("error", () => {}); // A failed launch can close the pipe before the write.
-    child.stdin.end(input);
+    if (onLine) {
+      const reader = createInterface({ input: child.stdout });
+      reader.on("line", line => {
+        if (failure || !line.trim()) return;
+        try { onLine(line, child.stdin); }
+        catch { stop("Could not read the CLI model list."); }
+      });
+      child.stdin.write(input);
+    } else child.stdin.end(input);
   });
 }
 
@@ -102,12 +112,12 @@ const agySettings = JSON.stringify({
   ] }
 });
 
-function cliProvider(vscode, { id, model }, name) {
+function cliProvider(vscode, { id, model, effort }, name) {
   const codex = id === "codex";
   const command = codex ? "codex" : "agy";
   const executable = vscode.workspace.getConfiguration("precisionpdfLearning").get(command + "Path") || command;
   const cli = { executable, command, env: environment(codex) };
-  const label = name + " · " + (model || "CLI default");
+  const label = name + " · " + (model || "CLI default") + (effort ? " · " + effort + " effort" : "");
 
   async function checkLogin(token) {
     if (!vscode.workspace.isTrusted) throw new Error("CLI providers require a trusted workspace.");
@@ -122,7 +132,28 @@ function cliProvider(vscode, { id, model }, name) {
     }
   }
 
+  const inspect = token => async (args, input = "", onLine) => inTemporaryFolder(async cwd => {
+    const result = await run(cli, cwd, args, input, token, 25000, onLine);
+    if (!result.ok) throw new Error("CLI discovery failed.");
+    return result.stdout;
+  });
+
   return {
+    async models(token) {
+      const query = inspect(token);
+      if (codex) return codexModels(query);
+      try {
+        const rows = agyModels(await query(["--no-server", "models", "--output-format", "json"]));
+        if (rows.length) return rows;
+      } catch {
+        if (token.isCancellationRequested) throw new Error("Request cancelled.");
+      }
+      return agyModels(await query(["--no-server", "models"]));
+    },
+    async efforts(token, selected) {
+      return agyEfforts(await inspect(token)(["--no-server", "--settings", agySettings, "--model", selected,
+        "-p", "/effort", "--output-format", "json"]));
+    },
     name, label, checkLogin, imageError: codex ? undefined : textOnly,
     destination: label + " (cloud account quota applies, CLI and provider may retain data)",
     async connect(token, limit, visual = false) {
@@ -140,6 +171,10 @@ function cliProvider(vscode, { id, model }, name) {
             "--input-format", "stream-json", "--output-format", "stream-json"
           ];
           if (model) args.push("--model", model);
+          if (effort) {
+            if (codex) args.push("-c", "model_reasoning_effort=" + JSON.stringify(effort));
+            else args.push("--effort", effort);
+          }
           if (png) {
             const crop = path.join(cwd, "region.png");
             await fs.writeFile(crop, Buffer.from(png, "base64"), { mode: 0o600, flag: "wx" });

@@ -145,8 +145,8 @@ function setupPrecisionPDFTutor({ el, speechUI, remember, host, isLocked, setCon
     updateAnswer();
   }
 
-  function setReviewing() {
-    if (activeAnswer) setThinking(activeAnswer, "Checking which claims the supplied passages support…");
+  function setReviewing(repairing) {
+    if (activeAnswer) setThinking(activeAnswer, repairing ? "Checking omitted points against the PDF again…" : "Checking which claims the supplied passages support…");
   }
 
   function renderAnswer(message) {
@@ -170,29 +170,64 @@ function setupPrecisionPDFTutor({ el, speechUI, remember, host, isLocked, setCon
     preview.className = "citation-preview";
     preview.hidden = true;
     for (const claim of message.claims) {
-      const buttons = claim.sources.map(source => {
+      const groups = new Map();
+      for (const source of claim.sources) {
+        const key = JSON.stringify([source.document, source.page, source.region, source.ocr]);
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(source);
+      }
+      const buttons = [...groups.values()].map(group => {
+        const source = group[0];
         const button = document.createElement("button");
         button.className = "citation-pill";
         button.textContent = (source.document ? source.document + " · " : "") +
-          "PDF page " + source.page + (source.region ? " · Image region" : source.ocr ? " · OCR" : "");
+          "PDF page " + source.page + (source.region ? " · Image region" : source.ocr ? " · OCR" : "") +
+          (group.length > 1 ? " · " + group.length + " passages" : "");
+        const jump = target => {
+          if (isLocked()) return;
+          remember();
+          host.postMessage({ type: "tutorSource", turnId: message.turnId, id: target.id, zoom: Number(el("zoom").value) });
+        };
+        const show = () => {
+          preview.textContent = group.map(s => "“" + s.quote + "”").join(" · ");
+          preview.hidden = false;
+          button.closest(".claim-block, p")?.after(preview);
+        };
+        const hide = () => { preview.hidden = true; };
         if (source.quote) {
-          const show = () => {
-            preview.textContent = button.textContent + "  ·  “" + source.quote + "”";
-            preview.hidden = false;
-            button.closest(".claim-block, p")?.after(preview);
-          };
-          const hide = () => { preview.hidden = true; };
           button.addEventListener("focus", show);
           button.addEventListener("blur", hide);
           button.addEventListener("mouseenter", show);
           button.addEventListener("mouseleave", hide);
           button.addEventListener("keydown", event => { if (event.key === "Escape") hide(); });
         }
-        button.addEventListener("click", () => {
-          if (isLocked()) return;
-          remember();
-          host.postMessage({ type: "tutorSource", turnId: message.turnId, id: source.id, zoom: Number(el("zoom").value) });
-        });
+        if (group.length === 1) {
+          button.addEventListener("click", () => jump(source));
+        } else {
+          const list = document.createElement("div");
+          list.className = "citation-options";
+          list.hidden = true;
+          button.setAttribute("aria-expanded", "false");
+          const toggle = open => {
+            hide();
+            list.hidden = !open;
+            button.setAttribute("aria-expanded", String(open));
+          };
+          for (const target of group) {
+            const link = document.createElement("button");
+            link.textContent = target.quote || "Show passage";
+            link.addEventListener("click", () => jump(target));
+            list.appendChild(link);
+          }
+          button.addEventListener("click", () => {
+            button.closest(".claim-block, p")?.after(list);
+            toggle(list.hidden);
+            if (!list.hidden) list.firstChild.focus();
+          });
+          list.addEventListener("keydown", event => {
+            if (event.key === "Escape") { button.focus(); toggle(false); }
+          });
+        }
         return button;
       });
       const isBlock = /\n/.test(claim.text) || blockPattern.test(claim.text.trimStart());
@@ -231,10 +266,22 @@ function setupPrecisionPDFTutor({ el, speechUI, remember, host, isLocked, setCon
       const note = document.createElement("p");
       note.className = "hint";
       note.textContent = [
-        message.limited ? "Some drafted claims lacked sufficient support and were omitted." : "",
+        message.limited ? "Some draft claims were omitted." : "",
         message.truncated ? "Some source text was shortened before review." : ""
       ].filter(Boolean).join(" ");
       metaNotes.push(note);
+    }
+    if (message.diagnostics?.length) {
+      const details = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = "Verification details";
+      details.appendChild(summary);
+      for (const text of message.diagnostics) {
+        const row = document.createElement("p");
+        row.textContent = text;
+        details.appendChild(row);
+      }
+      metaNotes.push(details);
     }
     if (metaNotes.length) {
       const meta = document.createElement("div");

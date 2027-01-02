@@ -7,7 +7,7 @@ not alter the MCP server or any annotations.
 
 ## Install in normal VS Code on Fedora (local VSIX)
 
-This is the 0.9.2 development build. Use the matching backend from this branch. For a tagged release, use its matching tag and VSIX.
+This is the 0.9.3 development build. Use the matching backend from this branch. For a tagged release, use its matching tag and VSIX.
 
 1. Run these commands in a new directory with Python 3.11+ and uv installed.
 
@@ -29,9 +29,11 @@ Click **Copilot ▾** beside **Study assistant**. This changes the current reade
 | Copilot | Use the existing VS Code Language Model API and Copilot access. |
 | ChatGPT via Codex | Sign in with ChatGPT using the Codex CLI. Supports text and image regions with a vision model. |
 | Antigravity CLI | Sign in with the Antigravity CLI. Text only, including locally extracted OCR text. |
-| OpenAI API | Enter a model ID that supports Responses, then an OpenAI API key. API billing is separate from ChatGPT. |
-| Gemini API | Enter a model ID for generateContent without the models/ prefix, then a Gemini API key. |
-| Ollama | Enter an installed model tag. Requests go to 127.0.0.1 port 11434 on the extension host. Use an on-device model for offline work. A local Ollama service can forward requests to cloud models. |
+| OpenAI API | Enter an OpenAI API key and choose a model that supports Responses. API billing is separate from ChatGPT. |
+| Gemini API | Enter a Gemini API key and choose a model that supports generateContent. |
+| Ollama | Choose an installed model tag. Requests go to 127.0.0.1 port 11434 on the extension host. Use an on-device model for offline work. A local Ollama service can forward requests to cloud models. |
+
+The picker asks the selected provider for its model list without sending PDF text. OpenAI and Gemini use your key for this lookup. Ollama uses the local model list. Providers can list models that are unavailable to a particular client, task or account. If VS Code rejects a model as reserved for core use, Learning Mode hides it until restart. No automatic fallback sends your question to another model.
 
 Use a model that follows structured JSON instructions. Image regions require vision support. Enter keys only in the masked prompt. Keys use VS Code SecretStorage. To rotate a key, run **PrecisionPDF: Remove Saved API Key** and choose the provider again. The extension stores the provider and model name in global state. No key is sent to the webview.
 
@@ -44,7 +46,11 @@ Install the CLI you plan to use on the machine running the VS Code extension. In
 - **ChatGPT via Codex** uses the [Codex CLI](https://developers.openai.com/codex/cli/). Run `codex login status`. If needed, run `codex login` and choose ChatGPT. The reader requires ChatGPT authentication and rejects an API-key login. This uses Codex account access and does not open a ChatGPT web conversation.
 - **Antigravity CLI** uses [agy](https://antigravity.google/docs/cli/reference/). Run `agy login --status` and, if needed, `agy login`. For image regions, switch to a provider with vision support.
 
-Select the provider, leave the model blank for its CLI default or enter an available model, then press Enter. For Antigravity, use a name from `agy models`. The reader checks login before saving your choice and again before starting a request sequence. Sign-in does not guarantee model access or remaining quota. If VS Code cannot find a CLI, set `precisionpdfLearning.codexPath` or `precisionpdfLearning.agyPath` in User settings to the absolute executable path reported by `command -v codex` or `command -v agy`.
+Select the provider and choose a named model. Pick **Thinking effort** if the model reports adjustable levels. Choose **Model default** to omit the override. **CLI default** leaves both settings to the CLI. Hover over the provider button or check the answer label to see the selection. Model and effort apply to every draft, assessment and retry for the approved request.
+
+Codex uses the [app-server model list](https://developers.openai.com/codex/app-server/) with the installed CLI. Antigravity uses `agy models` and the read-only [effort query](https://antigravity.google/docs/cli/commands/effort/). Current versions are recommended. If discovery fails, select **Enter model manually…** or use **CLI default**. The other providers use their own effort defaults.
+
+The reader checks login before saving your choice and again before starting a request sequence. Sign-in does not guarantee model access or remaining quota. If VS Code cannot find a CLI, set `precisionpdfLearning.codexPath` or `precisionpdfLearning.agyPath` in User settings to the absolute executable path reported by `command -v codex` or `command -v agy`.
 
 The CLI manages authentication. No API key goes into the reader for either option. Requests go to cloud services and count against your account limits. After confirmation, each draft, review or retry runs separately with a two-minute timeout. The extension passes prompts over standard input in a fresh temporary directory. It asks for tool-free responses and rejects reported tool actions. Codex runs with read-only sandboxing, ephemeral sessions and user configuration disabled. A selected image crop is a temporary PNG removed when the process closes. Antigravity receives [streaming text input](https://antigravity.google/docs/cli/headless/) with strict permissions. CLIs and providers may retain data outside the temporary directory.
 
@@ -67,7 +73,7 @@ cd vscode-learning
 npm install
 npm test
 npm run package:vsix
-code --install-extension precisionpdf-learning-0.9.2.vsix
+code --install-extension precisionpdf-learning-0.9.3.vsix
 ```
 
 ## Reading a PDF
@@ -85,7 +91,9 @@ code --install-extension precisionpdf-learning-0.9.2.vsix
 
 **Strict Source** uses the supplied evidence for document claims and states when the evidence is insufficient. **PDF First** is the default and allows extra background or examples in a separate **Additional model context** section (model-generated, so verify it independently). **Socratic** (available in chat and image-region scopes) returns a short grounded clue and a verified **Think about this** guiding question, with an **Answer this** button that focuses the composer.
 
-In the **Study assistant**, choose a scope and click **Ask** (or press **Enter**). Text answers use a draft and a support review, with one extra request if the model returns an unreadable reply. The reader resolves the draft's quotes to the original PDF words before review. The reviewer checks whether those words support each claim and whether the claim directly helps answer your question. If the reviewer identifies a restriction that conflicts with the claim, it must quote the limiting passage. Click a **PDF page** citation pill to highlight the reviewed words. Replies render safe inline Markdown (bold, italic, inline code, math, and lists in multi-line claims and callouts) without interpreting HTML. Citations from OCR are marked, and the tutor notes when it omitted a claim or shortened a long passage. Completed turns show **Read aloud**, **Copy**, **Retry** (reloads the question and scope into the composer), and **Save card** buttons. The reader keeps citation targets for the latest 50 answers in memory and persists up to 15 turns per PDF in workspace state.
+In the **Study assistant**, choose a scope and click **Ask** (or press **Enter**). Text chat allows at most five calls after confirmation. The normal draft and review can be followed by one repair and a fresh review for missing citations, incomplete reviews or insufficient evidence. All stages share one extra attempt for malformed replies. Contradicted, off-topic and out-of-scope claims are excluded from repair. If a repair fails, previously approved points remain available. Expand **Verification details** to see local rejection categories and repair counts without displaying unsupported drafts. Multiple passages on a page share a badge within each claim. Click it to choose the passage to highlight.
+
+Spacing around code and mathematical symbols and common typographic ligatures can differ from the PDF. The fallback requires an unambiguous whole-word span and keeps the original PDF words for review and navigation. The reader resolves the draft's quotes to the original PDF words before review. The reviewer checks whether those words support each claim and whether the claim directly helps answer your question. If the reviewer identifies a restriction that conflicts with the claim, it must quote the limiting passage. Click a **PDF page** citation pill to highlight the reviewed words. Replies render safe inline Markdown (bold, italic, inline code, math, and lists in multi-line claims and callouts) without interpreting HTML. Citations from OCR are marked, and the tutor notes when it omitted a claim or shortened a long passage. Completed turns show **Read aloud**, **Copy**, **Retry** (reloads the question and scope into the composer), and **Save card** buttons. The reader keeps citation targets for the latest 50 answers in memory and persists up to 15 turns per PDF in workspace state.
 
 For a general question like "Explain this passage," the tutor focuses on the selection if there is one and otherwise uses the current page. **Pinned passages only** focuses the answer on your pins. Both explanation modes can show a labeled **Hypothetical example** based on verified claims. If the example cannot be supported, the tutor can still show the explanation. When the tutor cannot verify an answer, it keeps your question in the composer so you can refine it.
 

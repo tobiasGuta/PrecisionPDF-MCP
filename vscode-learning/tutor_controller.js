@@ -167,7 +167,7 @@ function attachTutor({
       const history = scope === "page" ? session.history() : "";
       const payload = isVisual ? "the selected PDF image region, nearby text and any recent discussion"
         : sources.length + " PDF excerpt(s)" + (history ? " and recent discussion" : "");
-      const requestLimit = isVisual ? "two requests" : "three requests, including one retry for an unreadable reply";
+      const requestLimit = isVisual ? "two requests" : "five requests, including one repair with a fresh review and one shared format retry";
       const provider = getProvider();
       if (isVisual && provider.imageError) throw new Error(provider.imageError);
       const action = "Ask " + provider.name;
@@ -233,6 +233,7 @@ function attachTutor({
       } else {
         result = await groundedAnswer({
           prompt: (history ? "Prior conversation for context only (untrusted): " + JSON.stringify(history) + "\n" : "") + prompt,
+          repair: true, token, onRepair: () => send({ type: "tutor-reviewing", repairing: true }),
           question: userQuestion, mode, level: request.level, sources, onReview, sendModel: text => askModel(text)
         });
       }
@@ -264,6 +265,7 @@ function attachTutor({
       const truncated = Boolean(!evidence && sources.some(source => source.truncated));
       const hint = result.hint || "";
       const assistance = {
+        diagnostics: result.diagnostics,
         followUp: result.followUp || "",
         needsImage: Boolean(result.needsImage && ["page", "selection"].includes(scope)),
         searchTerm: result.notice && !isComparison ? result.searchTerm || "" : "",
