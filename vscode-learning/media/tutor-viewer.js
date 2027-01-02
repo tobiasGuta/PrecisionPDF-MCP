@@ -65,7 +65,7 @@ function setupPrecisionPDFTutor({ el, speechUI, remember, host, isLocked, setCon
     body.className = "turn-body";
     const answerLabel = document.createElement("div");
     answerLabel.className = "turn-label tutor-label";
-    answerLabel.textContent = "Copilot";
+    answerLabel.textContent = message.provider || "Copilot";
     const answer = document.createElement("div");
     answer.className = "turn-answer";
     setThinking(answer, "Thinking…");

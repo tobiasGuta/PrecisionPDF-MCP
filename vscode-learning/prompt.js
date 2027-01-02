@@ -17,6 +17,8 @@ function buildPrompt({ file, page, selection, pageText, question, pins = [], ocr
     "You are a patient academic reading tutor. Explain the requested passage in plain language.",
     "Use the supplied PDF excerpt as evidence, cite its page number, and clearly distinguish",
     "what the author says from your own interpretation. Give a concrete example when useful.",
+    "Start with the PDF. Include a short exact quote and PDF page for each document claim.",
+    "Give only the evidence available. Keep any permitted outside context in a separately labeled section.",
     "Explain the mechanism, distinction, or implication the learner is asking about instead of repeating the excerpt.",
     "Match the depth of the learner's question and their own stated reasoning. Address a specific gap when visible.",
     ...(comparison ? [

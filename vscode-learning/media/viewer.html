@@ -109,6 +109,7 @@
             <path d="M12.6 10.7l.6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6.6-1.5z" fill="currentColor"/>
           </svg>
           <h2>Study assistant</h2>
+          <button type="button" id="providerPicker" disabled title="Choose AI provider">AI provider</button>
           <span id="composerContext" class="context-pill">Opening PDF…</span>
           <button id="pageReviewCue" type="button" class="review-cue" hidden></button>
         </div>
@@ -173,7 +174,7 @@
               <h3>Additional model context</h3>
               <p id="guideContextText"></p>
             </div>
-            <button id="guideRelated" type="button" hidden>Explore related ideas with Copilot</button>
+            <button id="guideRelated" type="button" hidden>Explore related ideas with AI</button>
             <section id="recap" class="guide-summary" hidden aria-label="Audio recap">
               <div id="recapSpeech"></div>
               <div id="recapRecall" hidden>
@@ -232,7 +233,7 @@
               <select id="guideApproach">
                 <option value="auto">Automatic</option>
                 <option value="exact">Exact wording · local</option>
-                <option value="guided">Explanation · Copilot</option>
+                <option value="guided">Explanation · AI</option>
               </select>
             </label>
             <span id="guideRange" class="inline-option" hidden>Pages
@@ -265,9 +266,9 @@
                   <rect x="5" y="5" width="6" height="6" rx="1" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2 1.5"/>
                 </svg>
               </button>
-              <select id="tutorGrounding" aria-label="Explanation mode" title="Strict Source uses only PDF evidence; Contextual adds outside knowledge; Socratic guides you with a hint and question first">
+              <select id="tutorGrounding" aria-label="Explanation mode" title="Strict Source uses only PDF evidence; PDF First labels outside context separately; Socratic guides you with a hint and question first">
                 <option value="strict">Strict Source</option>
-                <option value="contextual">Contextual</option>
+                <option value="contextual" selected>PDF First</option>
                 <option value="socratic">Socratic</option>
               </select>
             </div>
@@ -309,8 +310,8 @@
         <button id="studyOriginal" hidden>Original question</button>
         <button id="studyFollowUp" hidden>Try follow-up</button>
         <button id="studyReveal">Reveal source</button>
-        <button id="studyDraftQuestion">Draft question with Copilot</button>
-        <button id="studyAsk">Feedback with Copilot</button>
+        <button id="studyDraftQuestion">Draft question with AI</button>
+        <button id="studyAsk">Feedback with AI</button>
         <button id="studySave" class="primary">Save for review</button>
         <button id="studyAgain" hidden>Again</button>
         <button id="studyGotIt" class="primary" hidden>Got it</button>

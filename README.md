@@ -1,26 +1,26 @@
 # PrecisionPDF-MCP
 
-A local PDF toolkit with an MCP server for reviewable PDF annotations and an optional VS Code Learning Mode extension for reading, exact document search, and Copilot-assisted explanations.
+A local PDF toolkit with an MCP server for reviewable PDF annotations and an optional VS Code Learning Mode extension for reading, exact document search, and AI-assisted explanations.
 
-> **Current components:** the MCP annotation server and the experimental PrecisionPDF Learning Mode v0.8.6 VS Code extension in this checkout. Learning Mode has been tested on real PDFs in VS Code. It is **not** a published VS Code Marketplace extension.
+> **Development build** · Learning Mode 0.9.0 adds a provider menu and PDF First mode. Use the [matching branch setup](vscode-learning/README.md#install-in-normal-vs-code-on-fedora-local-vsix). The source checkout also provides a separate [read-only MCP server](#read-only-mcp-for-antigravity-and-codex).
 
 ## Features
 
 - Ten MCP tools: `list_pdfs`, `read_pdf_page`, `propose_highlight`, `apply_highlight`, `list_annotations`, `render_pdf_page`, `propose_annotation_update`, `apply_annotation_update`, `propose_annotation_removal`, and `apply_annotation_removal`.
-- Match normalized full word sequences with explicit ambiguity rejection.
+- Match normalized whole words and reject ambiguity. Signs, operators, identifiers and internal punctuation matter. Copy the source spacing around operators. Case, equivalent typography and ordinary trailing commas and periods can normalize.
 - Group word positions by PDF text line to create colored highlights.
 - Yellow, blue, green, pink and orange with configurable opacity.
 - 1-based page numbering; source SHA-256 fingerprint between proposal and application.
 - Confine all PDF and image I/O to a single workspace directory (including symlink resolution).
 - Refuse accidental original-file overwrite. Only explicitly update `*-annotated.pdf` copies.
 - Atomic replacement when saving an annotated working copy, so Okular can reload after each save.
-- Optional read-only VS Code reader with a single **Study assistant** panel (**Strict Source**, **Contextual**, and **Socratic** modes), floating selection bar, resizable split view, saved reading position, per-PDF chat and pin history, page review badges, figure and table jumps, local Find and definition lookup, and page OCR.
+- Optional read-only VS Code reader with a single **Study assistant** panel (**Strict Source**, **PDF First**, and **Socratic** modes), floating selection bar, resizable split view, saved reading position, per-PDF chat and pin history, page review badges, figure and table jumps, local Find and definition lookup, and page OCR.
 - Guided explanations for a PDF, section, or page range with source highlights. Understanding checks and saved review questions link back to the original passage.
 - Offline Kokoro narration for a page, selection, tutor response, or Guided Reading explanation, with follow-along highlighting when reading the PDF.
 
 ## Local VS Code installation
 
-Download the VSIX from [GitHub Releases](https://github.com/tobiasGuta/PrecisionPDF-MCP/releases/latest), then choose **Extensions: Install from VSIX…** in the VS Code Command Palette. The reader also requires the matching Python backend in a local repository clone. Follow the [installation guide](vscode-learning/README.md#install-in-normal-vs-code-on-fedora-local-vsix) to set it up.
+Build the VSIX [from this branch](vscode-learning/README.md#build-from-source), then choose **Extensions: Install from VSIX…** in the VS Code Command Palette. The reader also requires the matching Python backend in a local repository clone. Follow the [installation guide](vscode-learning/README.md#install-in-normal-vs-code-on-fedora-local-vsix) to set it up.
 
 ## Fedora install
 
@@ -79,8 +79,8 @@ The right side of the reader holds one **Study assistant** panel for page chat, 
 
 1. Select text on the page to open the floating bar (**Ask**, **Quiz**, **Pin**, **Define**, **Listen**, **Copy**) and attach the passage to the composer. Or pick **Image region** from the scope dropdown (or click the crop button in the composer or **Explain figure / equation** in the toolbar) and drag a box around a figure or equation.
 2. Pick a scope: **Page & chat**, **Selection only**, **Pinned passages**, **Compare PDFs**, or **Image region**.
-3. Pick an explanation mode: **Strict Source** (PDF evidence only), **Contextual** (keeps outside knowledge in a separate section), or **Socratic** (gives a short clue and one guiding question so you can work out the answer).
-4. Type a question and press **Enter** or **Ctrl+Enter** (**Shift+Enter** adds a newline). VS Code may ask you to authorize Copilot model access.
+3. Pick an explanation mode: **Strict Source** (PDF evidence only), **PDF First** (default, keeps outside knowledge in a separate section), or **Socratic** (gives a short clue and one guiding question so you can work out the answer).
+4. Type a question and press **Enter** or **Ctrl+Enter** (**Shift+Enter** adds a newline). Check the provider and what will be sent. Copilot can also request VS Code authorization.
 5. Completed replies include **Read aloud**, **Copy**, **Retry** (reloads the question and scope into the composer), and **Save card** (opens the understanding-check dialog with the Q&A linked to the cited passage).
 6. For an **Image region**, use **Redraw** on the chip to adjust the box. Follow-up questions on the same page keep prior visual context while the region stays selected.
 
@@ -92,21 +92,21 @@ Recent chat turns (up to 15) and pins (up to 3) are saved per PDF in VS Code wor
 
 1. In the **Study assistant** scope dropdown, choose **Whole PDF**, **Current section**, or **Page range**.
 2. Type a question, then select a **Method**:
-   - **Automatic** treats a short term like `black box` or "Where does it mention 'black box'?" as a local exact-phrase search. Questions such as "Explain why deep learning models are called black boxes" use Copilot.
+   - **Automatic** treats a short term like `black box` or "Where does it mention 'black box'?" as a local exact-phrase search. Questions such as "Explain why deep learning models are called black boxes" use the selected model.
    - **Exact wording · local** scans all indexed pages for occurrences of the phrase. Click a result to jump to and temporarily highlight the match. The full match count is reported, with at most 150 clickable results.
-   - **Explanation · Copilot** asks, for example, "What are the main ideas of this PDF?" or "Why are neural networks difficult to interpret?"
+   - **Explanation · AI** asks, for example, "What are the main ideas of this PDF?" or "Why are neural networks difficult to interpret?"
 3. Click **Find** or **Analyze**.
-4. For Copilot-guided analysis, inspect the estimated number of model requests and approve before the extension sends extracted PDF text.
+4. For AI-guided analysis, inspect the estimated number of model requests and approve before the extension sends extracted PDF text.
 5. Read the **Answer from reviewed direct evidence** and step through its passages with **Previous**, **Next**, or **Play / Pause** (12 seconds per step). Click an evidence item to jump to its page.
-6. Optional contextual examples stay separate from direct answers. After exact search, **Explore related ideas with Copilot** runs a separate, non-exhaustive AI-assisted tour.
+6. Optional contextual examples stay separate from direct answers. After exact search, **Explore related ideas with AI** runs a separate, non-exhaustive AI-assisted tour.
 
 **Exact wording search and AI interpretation are different:** exact search does not catch paraphrases, and the guided tour is not a full list of relevant ideas. The reader checks document fingerprints, page positions, and exact source text before showing guided highlights, but those checks do **not** prove an AI explanation is correct.
 
-### Copilot access, privacy, and limitations
+### Provider access, privacy, and limitations
 
-- **Local exact search:** no Copilot request or additional API key.
-- **AI tutoring / guided explanations:** use available GitHub Copilot models through VS Code's Language Model API; existing plan limits and quotas apply. There is no automatic Codex or Antigravity model integration.
-- The Python PDF-rendering bridge makes no outbound network requests. **PDF text sent to Copilot can leave your machine.** Study assistant turns, Guided Reading, and Copilot study actions ask before sending source text. See [source grounding and comparison](vscode-learning/README.md#source-grounding-and-comparing-passages).
+- **Local exact search:** no AI request or additional API key.
+- **AI tutoring and guided explanations** use your [chosen provider](vscode-learning/README.md#choose-a-provider). Click **Copilot ▾** beside **Study assistant** to select Copilot, OpenAI API, Gemini API or Ollama. Provider limits and charges apply. The OpenAI API uses separate billing from ChatGPT. Use **Copy** for manual ChatGPT handoff.
+- The Python PDF-rendering bridge makes no outbound network requests. **PDF text sent to a provider can leave your machine.** Study assistant turns, Guided Reading, and AI study actions ask before sending source text. See [source grounding and comparison](vscode-learning/README.md#source-grounding-and-comparing-passages).
 - Use **OCR this page** for pages without selectable text. OCR requires local Tesseract language data. Password-protected PDFs are unsupported, and complex layouts can affect reading order.
 - Guided analysis can use the whole PDF, an outline section, or a page range. Each run has limits of 60 pages, 350,000 indexed characters, 1,600 excerpts, and 30 analysis batches, plus synthesis and relevance-review requests. Oversized documents are rejected rather than summarized as though fully analyzed.
 - Neither mode changes the original PDF. To **save** a highlight or change an existing one, use the separate MCP annotation tools.
@@ -122,7 +122,40 @@ npm --prefix vscode-learning test
 uv run pytest -q
 ```
 
-The JavaScript suite uses Node's built-in test runner and needs no `npm install` for this repository. Automated tests do not replace testing the webview and Copilot integration in the Extension Development Host.
+The JavaScript suite uses Node's built-in test runner and needs no `npm install` for this repository. Automated tests do not replace testing the webview and live model integrations in the Extension Development Host.
+
+## Read-only MCP for Antigravity and Codex
+
+Use this optional server for reading without write tools. It exposes only `list_pdfs`, `read_pdf_page` and `search_pdf`. Run `uv sync` in the matching clone first. Replace both paths in the example for your client. Limit the PDF folder to documents you intend to share with that client. The client controls approvals and model access. Its answers do not receive the VS Code reader’s automatic evidence review.
+
+### Antigravity
+
+Merge this entry into the existing `mcpServers` map in your [MCP configuration](https://antigravity.google/docs/mcp/).
+
+```json
+{
+  "mcpServers": {
+    "precisionpdf-reader": {
+      "command": "uv",
+      "args": ["--directory", "/absolute/path/PrecisionPDF-MCP", "run", "--offline", "--no-sync", "python", "-m", "precisionpdf_mcp.reader_server"],
+      "env": {"PRECISIONPDF_ROOT": "/absolute/path/PDFs"}
+    }
+  }
+}
+```
+
+### Codex
+
+Add this entry to `~/.codex/config.toml`.
+
+```toml
+[mcp_servers.precisionpdf-reader]
+command = "uv"
+args = ["--directory", "/absolute/path/PrecisionPDF-MCP", "run", "--offline", "--no-sync", "python", "-m", "precisionpdf_mcp.reader_server"]
+env = { PRECISIONPDF_ROOT = "/absolute/path/PDFs" }
+```
+
+Ask the client to find a phrase in one PDF, read the matching page, and answer with a page number and short exact quotation. Check that the fingerprint is unchanged between search and reading. Search takes `file`, `phrase` (1–40 words, up to 500 characters), and optional `limit` (1–25 results). It reports total matches, skipped pages and truncation. It searches selectable words within each page using the reader’s block order. Complex layouts can differ from the annotation engine’s visual order. Scanned pages may need OCR in Learning Mode.
 
 ## MCP tool reference
 

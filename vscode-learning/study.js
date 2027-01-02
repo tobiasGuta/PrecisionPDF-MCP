@@ -1,6 +1,7 @@
 "use strict";
 
 const { randomUUID } = require("node:crypto");
+const { providerFor } = require("./providers");
 const { readModelJson } = require("./guide");
 const { quoteOffset } = require("./relevance");
 
@@ -31,13 +32,13 @@ function parseFeedback(raw, source) {
   const text = (key, limit) => typeof result[key] === "string" ? result[key].trim().slice(0, limit) : "";
   const comment = text("comment", 900);
   const evidence = text("evidence", 450);
-  if (!comment) throw new Error("Copilot did not return usable feedback.");
+  if (!comment) throw new Error("The model did not return usable feedback.");
   const words = String(source?.quote || "").trim().split(/\s+/).filter(Boolean);
   const needle = evidence.split(/\s+/).filter(Boolean);
   const exact = needle.length ? quoteOffset(words, needle) : undefined;
   const offset = needle.length && exact === undefined ? quoteOffset(words, needle, true) : exact;
   if (!needle.length || offset === undefined) {
-    return { comment: "Copilot did not provide a verifiable excerpt for this feedback. Review the source and try again." };
+    return { comment: "The model did not provide a verifiable excerpt for this feedback. Review the source and try again." };
   }
   const verified = source.quote.includes(evidence)
     ? evidence
@@ -56,7 +57,7 @@ function recordAttempt(card, message) {
   } };
 }
 
-function attachStudy({ vscode, state, key, send, currentPage, reveal, checkSource, busy, panel }) {
+function attachStudy({ vscode, getProvider = () => providerFor(vscode), state, key, send, currentPage, reveal, checkSource, busy, panel }) {
   let draft;
   let feedback;
   let draftProgress = {};
@@ -190,35 +191,20 @@ function attachStudy({ vscode, state, key, send, currentPage, reveal, checkSourc
         const token = new vscode.CancellationTokenSource();
         feedback = token;
         try {
+          const provider = getProvider();
+          const action = "Send to " + provider.name;
           const approved = await vscode.window.showWarningMessage(
-            drafting ? "Send the selected PDF passage to Copilot to draft a question?" :
-              "Send the question, your current and previous attempts (if any), and the PDF passage to GitHub Copilot for feedback and support assessment (up to two requests)?",
-            { modal: true }, "Send to Copilot");
-          if (approved !== "Send to Copilot" || closed || token.token.isCancellationRequested) {
+            drafting ? "Send the selected PDF passage to " + provider.destination + " to draft a question?" :
+              "Send the question, your current and previous attempts (if any), and the PDF passage to " + provider.destination + " for feedback and support assessment (up to two requests)?",
+            { modal: true }, action);
+          if (approved !== action || closed || token.token.isCancellationRequested) {
             send({ type: "study-status", message: "Feedback cancelled." });
             return;
           }
           await checkSource?.(entry.source);
           if (token.token.isCancellationRequested) return;
-          const [model] = await vscode.lm.selectChatModels({ vendor: "copilot" });
-          if (token.token.isCancellationRequested) return;
-          if (!model) throw new Error("No Copilot model is available.");
-          const runModel = async prompt => {
-            if (token.token.isCancellationRequested) return "";
-            const request = vscode.LanguageModelChatMessage.User(prompt);
-            if (await model.countTokens(request, token.token) > model.maxInputTokens) {
-              throw new Error("Choose a shorter passage for Copilot feedback.");
-            }
-            if (token.token.isCancellationRequested) return "";
-            const response = await model.sendRequest([request], {}, token.token);
-            let text = "";
-            for await (const chunk of response.text) {
-              if (token.token.isCancellationRequested) return "";
-              text += chunk;
-              if (text.length > 4000) { token.cancel(); throw new Error("Copilot returned too much study text."); }
-            }
-            return text.trim();
-          };
+          const askModel = await provider.connect(token.token, 4000);
+          const runModel = async prompt => (await askModel(prompt)).trim();
           const input = { question, answer, previousAnswer, previousQuestion: String(message.previousQuestion || "").slice(0, 600),
             page: entry.source.page, passage: entry.source.quote, ocr: entry.source.ocr };
           const text = await runModel([
@@ -227,7 +213,7 @@ function attachStudy({ vscode, state, key, send, currentPage, reveal, checkSourc
             JSON.stringify(drafting ? { page: input.page, passage: input.passage, ocr: input.ocr } : input)
           ].join("\n"));
           if (token.token.isCancellationRequested) return;
-          if (!text) throw new Error("Copilot returned no text.");
+          if (!text) throw new Error("The model returned no text.");
           if (drafting) {
             send({ type: "study-question", id: entry.id, text: text.slice(0, 600) });
             return;

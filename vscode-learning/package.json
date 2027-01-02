@@ -1,8 +1,8 @@
 {
   "name": "precisionpdf-learning",
   "displayName": "PrecisionPDF Learning Mode",
-  "description": "Local PDF reading and optional Copilot-powered explanations for PrecisionPDF-MCP",
-  "version": "0.8.6",
+  "description": "Local PDF reading and optional AI-assisted explanations for PrecisionPDF-MCP",
+  "version": "0.9.0",
   "private": true,
   "license": "MIT",
   "engines": {
@@ -18,6 +18,10 @@
   "main": "./extension.js",
   "contributes": {
     "commands": [
+      {
+        "command": "precisionpdfLearning.forgetKey",
+        "title": "PrecisionPDF: Remove Saved API Key"
+      },
       {
         "command": "precisionpdfLearning.open",
         "title": "PrecisionPDF: Open Learning Mode"

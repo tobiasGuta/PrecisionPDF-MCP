@@ -7,20 +7,35 @@ not alter the MCP server or any annotations.
 
 ## Install in normal VS Code on Fedora (local VSIX)
 
-1. Open the [latest GitHub Release](https://github.com/tobiasGuta/PrecisionPDF-MCP/releases/latest) and download the `.vsix` under **Assets**. In VS Code 1.98 or later, run **Extensions: Install from VSIX…** from the Command Palette and select the file.
-2. Set up the matching Python backend in a terminal. Replace the tag below if you downloaded a different version.
+This is the 0.9.0 development build. Use the matching backend from this branch. For a tagged release, use its matching tag and VSIX.
+
+1. Run these commands in a new directory with Python 3.11+ and uv installed.
 
    ```bash
-   git clone --branch v0.8.6 https://github.com/tobiasGuta/PrecisionPDF-MCP.git
+   git clone --branch development/pdf-first-providers https://github.com/tobiasGuta/PrecisionPDF-MCP.git
    cd PrecisionPDF-MCP
    uv sync
    ```
 
-3. Reload VS Code, open the folder containing your PDFs, and run **PrecisionPDF: Open Learning Mode**. When asked for the backend folder, select the clone containing `pyproject.toml`. If VS Code cannot find `uv`, set `precisionpdfLearning.uvPath` in User settings to the path returned by `command -v uv`.
+2. In VS Code 1.98 or later, run **Extensions: Install from VSIX…** with the matching file, or build it below.
+3. Reload VS Code, open your PDF folder, and run **PrecisionPDF: Open Learning Mode**. Select the clone containing `pyproject.toml`. For an existing installation, update `precisionpdfLearning.repositoryPath` in User settings. If needed, set `precisionpdfLearning.uvPath` to the output of `command -v uv`.
 
-The VSIX contains the extension and webview assets. The Python backend runs from the clone. Install later updates from GitHub Releases and update the backend to the matching tag. Copilot is required for AI explanations and feedback. Local reading, Find, and self-checks work offline once set up.
+## Choose a provider
 
-For a VSIX downloaded from a GitHub Actions run, use the backend from the commit shown on that run.
+Click **Copilot ▾** beside **Study assistant**. This changes the current reader and the default for new readers. Already open readers keep their choices. Hover over the button to check the model. Change providers without clearing pins, review cards or conversations.
+
+| Choice | Setup |
+| --- | --- |
+| Copilot | Use the existing VS Code Language Model API and Copilot access. |
+| OpenAI API | Enter a model ID that supports Responses, then an OpenAI API key. API billing is separate from ChatGPT. |
+| Gemini API | Enter a model ID for generateContent without the models/ prefix, then a Gemini API key. |
+| Ollama | Enter an installed model tag. Requests go to 127.0.0.1 port 11434 on the extension host. Use an on-device model for offline work. A local Ollama service can forward requests to cloud models. |
+
+Use a model that follows structured JSON instructions. Image regions require vision support. Enter keys only in the masked prompt. Keys use VS Code SecretStorage. To rotate a key, run **PrecisionPDF: Remove Saved API Key** and choose the provider again. The extension stores the provider and model name in global state. No key is sent to the webview.
+
+Each confirmation names the destination. Page chat may send recent discussion, including answers from a previous provider. Use **New chat** first to clear history and pins, or use **Selection only** for one passage. A provider stays fixed through a draft, review and any format retry. Requests never switch automatically. The client limits direct API calls to two minutes each. Cancellation can stop the local wait even if a provider has already processed the request.
+
+For ChatGPT without API setup, use **Copy** in the composer and paste the prompt into a chat after checking the included text. External answers do not go through Learning Mode’s automated checks.
 
 ### Build from source
 
@@ -31,7 +46,7 @@ cd vscode-learning
 npm install
 npm test
 npm run package:vsix
-code --install-extension precisionpdf-learning-0.8.6.vsix
+code --install-extension precisionpdf-learning-0.9.0.vsix
 ```
 
 ## Reading a PDF
@@ -43,17 +58,17 @@ code --install-extension precisionpdf-learning-0.8.6.vsix
 - **OCR this page** appears when a page has no selectable words. Install Tesseract language data first, such as `tesseract-langpack-eng` on Fedora. Set `TESSDATA_PREFIX` to the directory containing the `.traineddata` files if they are not detected. The reader reuses OCR results for selection, Find and Guided Reading during the session. Review OCR quotations against the page.
 - One scope dropdown in the **Study assistant** composer covers both chat scopes (**Page & chat**, **Selection only**, **Pinned passages**, **Compare PDFs**, **Image region**) and Guided Reading scopes (**Whole PDF**, **Current section**, **Page range**). Press **Enter** or **Ctrl+Enter** to send (**Shift+Enter** adds a newline). **Copy** puts the question and source context on the clipboard for another chat client.
 - When the thread is empty, the panel shows four quick-start cards that adapt to the current page, selected text (switching **Find definition** to **Summarize passage** for longer highlights), or active image region. Up to 15 recent turns and 3 pins persist per PDF in workspace state until you click **New chat** or the PDF changes.
-- Guided Reading runs are capped at 60 pages per run, plus evidence and request limits. The confirmation dialog lists the selected pages and maximum Copilot requests. Guide judgments use the question and source evidence across subjects.
+- Guided Reading runs are capped at 60 pages per run, plus evidence and request limits. The confirmation dialog lists the selected pages and maximum model requests. Guide judgments use the question and source evidence across subjects.
 
 ## Source grounding and comparing passages
 
-**Strict Source** is the default in the **Study assistant** panel and Guided Reading. It uses the supplied evidence for document claims and states when the evidence is insufficient. **Contextual** allows extra background or examples in a separate **Additional model context** section (model-generated, so verify it independently). **Socratic** (available in chat and image-region scopes) returns a short grounded clue and a verified **Think about this** guiding question, with an **Answer this** button that focuses the composer.
+**Strict Source** uses the supplied evidence for document claims and states when the evidence is insufficient. **PDF First** is the default and allows extra background or examples in a separate **Additional model context** section (model-generated, so verify it independently). **Socratic** (available in chat and image-region scopes) returns a short grounded clue and a verified **Think about this** guiding question, with an **Answer this** button that focuses the composer.
 
-In the **Study assistant**, choose a scope and click **Ask** (or press **Enter**). Text answers use a draft and a support review, with one extra request if Copilot returns an unreadable reply. The reader resolves the draft's quotes to the original PDF words before review. The reviewer checks whether those words support each claim and whether the claim directly helps answer your question. If the reviewer identifies a restriction that conflicts with the claim, it must quote the limiting passage. Click a **PDF page** citation pill to highlight the reviewed words. Replies render safe inline Markdown (bold, italic, inline code, math, and lists in multi-line claims and callouts) without interpreting HTML. Citations from OCR are marked, and the tutor notes when it omitted a claim or shortened a long passage. Completed turns show **Read aloud**, **Copy**, **Retry** (reloads the question and scope into the composer), and **Save card** buttons. The reader keeps citation targets for the latest 50 answers in memory and persists up to 15 turns per PDF in workspace state.
+In the **Study assistant**, choose a scope and click **Ask** (or press **Enter**). Text answers use a draft and a support review, with one extra request if the model returns an unreadable reply. The reader resolves the draft's quotes to the original PDF words before review. The reviewer checks whether those words support each claim and whether the claim directly helps answer your question. If the reviewer identifies a restriction that conflicts with the claim, it must quote the limiting passage. Click a **PDF page** citation pill to highlight the reviewed words. Replies render safe inline Markdown (bold, italic, inline code, math, and lists in multi-line claims and callouts) without interpreting HTML. Citations from OCR are marked, and the tutor notes when it omitted a claim or shortened a long passage. Completed turns show **Read aloud**, **Copy**, **Retry** (reloads the question and scope into the composer), and **Save card** buttons. The reader keeps citation targets for the latest 50 answers in memory and persists up to 15 turns per PDF in workspace state.
 
 For a general question like "Explain this passage," the tutor focuses on the selection if there is one and otherwise uses the current page. **Pinned passages only** focuses the answer on your pins. Both explanation modes can show a labeled **Hypothetical example** based on verified claims. If the example cannot be supported, the tutor can still show the explanation. When the tutor cannot verify an answer, it keeps your question in the composer so you can refine it.
 
-In Guided Reading, Copilot assesses the drafted overview alongside its proposed steps and additional retrieved excerpts. Before displaying a guide, the reader checks that the reviewer identified verbatim source words for the question's subject. Equivalent terms in the source can qualify. An overview also needs explicit support and must link to accepted direct evidence. When the overview fails that check, the guide shows verbatim excerpts or points you to the reviewed passages.
+In Guided Reading, the chosen model assesses the drafted overview alongside its proposed steps and additional retrieved excerpts. Before displaying a guide, the reader checks that the reviewer identified verbatim source words for the question's subject. Equivalent terms in the source can qualify. An overview also needs explicit support and must link to accepted direct evidence. When the overview fails that check, the guide shows verbatim excerpts or points you to the reviewed passages.
 
 To compare passages, pin text from the pages you want to compare, then select **Pinned passages only**. Ask how the passages relate or whether their claims differ under the same conditions. Each pin has a **Show source** button. This scope sends the pins and your question. The tutor treats prior discussion as context in full-page mode. A tutor or Guided Reading assessment can still miss a contradiction or accept weak reasoning. Exact-word and fingerprint checks verify the cited location. Support assessments are model judgments.
 
@@ -67,11 +82,11 @@ Caption lookup relies on selectable text. If a caption is embedded in a scanned 
 
 ## Compare PDFs
 
-In the **Study assistant** scope selector, choose **Compare PDFs**, then **Choose PDFs**. Select two to four files from your open workspace and ask a question using terms from the readings. The reader searches their selectable text locally and ranks matching excerpts with BM25 across the chosen PDFs so distinctive terms weigh more than repeated boilerplate. It shows how many excerpts it found for each file. Approving the request sends up to five matching excerpts per PDF and your question to Copilot for drafting and source review. Click a citation to open the referenced PDF and highlight the supporting words. A low match count can mean the readings use different wording or contain scanned pages.
+In the **Study assistant** scope selector, choose **Compare PDFs**, then **Choose PDFs**. Select two to four files from your open workspace and ask a question using terms from the readings. The reader searches their selectable text locally and ranks matching excerpts with BM25 across the chosen PDFs so distinctive terms weigh more than repeated boilerplate. It shows how many excerpts it found for each file. Approving the request sends up to five matching excerpts per PDF and your question to your chosen provider for drafting and source review. Click a citation to open the referenced PDF and highlight the supporting words. A low match count can mean the readings use different wording or contain scanned pages.
 
 ## Explain a figure or equation
 
-Click **Explain figure / equation** in the toolbar, click the crop icon beside the scope selector, or choose **Image region** from the scope dropdown, then drag a box around the visual (include its caption if helpful). Use **Redraw** on the attachment chip to adjust the box. **Strict Source**, **Contextual**, and **Socratic** modes all work on image regions: visual claims are always checked against the cropped image and nearby text, while **Contextual** puts broader comparisons in a separate **Additional model context** box and **Socratic** ends with a guiding question. Same-page follow-up questions keep prior visual turns in context while the region is active. Click the answer's **Image region** citation pill to jump back to the box.
+Click **Explain figure / equation** in the toolbar, click the crop icon beside the scope selector, or choose **Image region** from the scope dropdown, then drag a box around the visual (include its caption if helpful). Use **Redraw** on the attachment chip to adjust the box. **Strict Source**, **PDF First**, and **Socratic** modes all work on image regions: visual claims are always checked against the cropped image and nearby text, while **PDF First** puts broader comparisons in a separate **Additional model context** box and **Socratic** ends with a guiding question. Same-page follow-up questions keep prior visual turns in context while the region is active. Click the answer's **Image region** citation pill to jump back to the box.
 
 ## Listen in Guided Reading
 
@@ -84,7 +99,7 @@ For a section recap, run **Guided Reading** on the current outline section or a 
 - **Check understanding** opens a short-answer exercise for the selected text or current page. You can also start one from a highlighted Guided Reading step or click **Save card** on a completed tutor reply (prefilled with the Q&A and cited passage). Try your answer, then **Reveal source** to check it or **Go to source** to inspect the original PDF. **Resume check** returns to the exercise after a jump.
 - **Save for review** keeps your question, answer, and source in local VS Code workspace state. **Review questions** lists the current PDF's saved questions. When the page you are reading has cards, the **Study assistant** header shows an **`N due`** or **`N saved`** badge that opens that page's card directly. **Again** schedules another attempt in ten minutes, and **Got it** increases the interval across successful reviews.
 - Open **Review questions** to see what is due and continue with **Review next due**. Each saved question distinguishes written attempts, source reveals, completed reviews, and **Again** / **Got it** self-ratings. Repeated **Again** ratings identify questions worth revisiting. These counts describe study activity and self-assessment.
-- Local prompts, source reveals, and retries work offline. Copilot can draft a question or assess your answer against the passage, adapting a follow-up to the gap it identifies. After feedback, try the follow-up, retry the current question, or return to the original. Feedback sends your current attempt and, if available, the previous attempt for comparison. The confirmation covers up to two requests for feedback and its support assessment.
+- Local prompts, source reveals, and retries work offline. The chosen model can draft a question or assess your answer against the passage, adapting a follow-up to the gap it identifies. After feedback, try the follow-up, retry the current question, or return to the original. Feedback sends your current attempt and, if available, the previous attempt for comparison. The confirmation covers up to two requests for feedback and its support assessment.
 - Select a term or acronym and choose **Find definition** to search the PDF for likely definitions and expansions. Click a result to jump to its source.
 - Choose **Listen** to hear the current page or selection with the optional English Kokoro voice. **Follow audio** highlights each passage as it plays. Choose 0.8×, 1×, or 1.2× before starting playback. [Kokoro setup](../experiments/KOKORO_VOICE_PROBE.md)
 
@@ -96,7 +111,7 @@ The reader uses the configured Python environment in offline, no-sync mode. Run 
 - **The Python reader fails after an update.** Update the backend clone to the revision matching the VSIX, run `uv sync` there, and check both PrecisionPDF settings in VS Code User settings.
 - **Find or the tutor has no text.** For an image-only page, run **OCR this page**. Search reports pages without selectable text, and OCR results are reused for the current reader session.
 - **Copilot is unavailable.** Check that VS Code has access to a Copilot model. You can use **Copy prompt** to take the current source context into another chat client. Reading, local search, and self-checks work offline.
-- **A saved question's source will not highlight.** The reader checks the PDF fingerprint and original words. You can still review the stored quotation and answer if the PDF changed. Create a new check from the updated PDF to get Copilot feedback on that source.
+- **A saved question's source will not highlight.** The reader checks the PDF fingerprint and original words. You can still review the stored quotation and answer if the PDF changed. Create a new check from the updated PDF to get feedback on that source.
 
 ## Fedora development setup
 
@@ -104,7 +119,7 @@ The reader uses the configured Python environment in offline, no-sync mode. Run 
 2. Open the **vscode-learning** folder in VS Code and press **F5**.
 3. In the Extension Development Host, open the folder containing your PDFs and run **PrecisionPDF: Open Learning Mode**.
 
-The extension uses the VS Code Language Model API with the Copilot vendor. In-panel explanations require available Copilot model access and use that account's quota.
+The provider menu works in the development host. Check the consent prompt before sending any PDF text.
 
 ## Tests
 

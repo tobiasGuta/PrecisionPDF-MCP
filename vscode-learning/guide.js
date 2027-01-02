@@ -50,10 +50,10 @@ function readModelJson(text) {
   let source = String(text || "").trim();
   const fenced = source.match(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i);
   if (fenced) source = fenced[1].trim();
-  if (source.length > 25000) throw new Error("Copilot returned an oversized guide response.");
+  if (source.length > 25000) throw new Error("The model returned an oversized guide response.");
   let result;
   try { result = JSON.parse(source); }
-  catch (_) { throw new Error("Copilot did not return valid structured guide data. Try again."); }
+  catch (_) { throw new Error("The model did not return valid structured guide data. Try again."); }
   if (!result || typeof result !== "object" || Array.isArray(result)) throw new Error("Invalid guide response type.");
   return result;
 }
@@ -194,7 +194,7 @@ async function generateGuide({ index, question, sendModel, onProgress, mode }) {
   for (let i = 0; i < batches.length; i++) {
     onProgress?.("Analyzing section " + (i + 1) + " of " + batches.length + "…");
     const value = readModelJson(await sendModel(candidatePrompt(query, batches[i].lines.join(""), i + 1, batches.length)));
-    if (!Array.isArray(value.findings)) throw new Error("Copilot returned an invalid evidence selection.");
+    if (!Array.isArray(value.findings)) throw new Error("The model returned an invalid evidence selection.");
     for (const item of value.findings.slice(0, 3)) {
       if (!item || typeof item !== "object") continue;
       if (!batches[i].ids.has(item.evidenceId)) continue;
@@ -212,7 +212,7 @@ async function generateGuide({ index, question, sendModel, onProgress, mode }) {
   if (!candidates.size) throw new Error("No sufficiently relevant source references were returned.");
   onProgress?.("Drafting source-linked explanations…");
   const final = readModelJson(await sendModel(synthesisPrompt(query, [...candidates.values()], index.pages, index.scopeLabel, mode)));
-  if (!Array.isArray(final.steps)) throw new Error("Copilot returned an invalid guided explanation.");
+  if (!Array.isArray(final.steps)) throw new Error("The model returned an invalid guided explanation.");
   const used = new Set();
   const proposed = [];
   const usedQuotes = new Set();
@@ -238,7 +238,7 @@ async function generateGuide({ index, question, sendModel, onProgress, mode }) {
     used.add(excerpt.id);
     if (proposed.length >= MAX_STEPS) break;
   }
-  if (!proposed.length) throw new Error("Copilot did not provide relevant, verifiable explanation steps.");
+  if (!proposed.length) throw new Error("The model did not provide relevant, verifiable explanation steps.");
 
   const draft = {
     overview: wholeString(final.overview, 850),
@@ -247,7 +247,7 @@ async function generateGuide({ index, question, sendModel, onProgress, mode }) {
   };
   onProgress?.("Reviewing whether each quote actually supports the question…");
   const reviewed = readModelJson(await sendModel(reviewPrompt(query, proposed, mode, draft)));
-  if (!Array.isArray(reviewed.reviews)) throw new Error("Copilot returned an invalid relevance review.");
+  if (!Array.isArray(reviewed.reviews)) throw new Error("The model returned an invalid relevance review.");
   if (!hasSubjectEvidence(reviewed.subjectEvidence, [...proposed, ...draft.otherExcerpts])) {
     throw new Error("No sufficiently relevant source references were confirmed for the question.");
   }

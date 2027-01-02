@@ -6,7 +6,7 @@ const { resolveQuery, findExactMentions, findDefinitions } = require("./search")
 const { referenceAt, captionAt, pageReferences, authoredLink, findCaptions } = require("./media/references");
 const { readerProcess, fileVersion } = require("./reader_process");
 
-function attachGuidedReading({ vscode, backend, send, load, currentPage, ocrPages, panel, tutoringBusy }) {
+function attachGuidedReading({ vscode, getProvider, backend, send, load, currentPage, ocrPages, panel, tutoringBusy }) {
   let searchCache = null;
   const plans = new Map();
   let active = null;
@@ -127,8 +127,9 @@ function attachGuidedReading({ vscode, backend, send, load, currentPage, ocrPage
         const scope = "PDF pages " + first + "–" + last;
         const skipped = index.skipped_pages.length;
         const coverage = skipped ? " · " + skipped + " pages without selectable text skipped" : "";
+        const provider = getProvider();
         const agreed = await vscode.window.showWarningMessage(
-          "Send extracted text from " + scope + " to GitHub Copilot using up to " + count +
+          "Send extracted text from " + scope + " to " + provider.destination + " using up to " + count +
           " requests?" + coverage, { modal: true }, "Analyze PDF"
         );
         signal.throwIfAborted();
@@ -137,27 +138,10 @@ function attachGuidedReading({ vscode, backend, send, load, currentPage, ocrPage
           return;
         }
         if (version !== await fileVersion(backend)) throw new Error("The PDF changed. Run the analysis again.");
-        const models = await vscode.lm.selectChatModels({ vendor: "copilot" });
+        const askModel = await provider.connect(operation.token.token, 25000);
         signal.throwIfAborted();
-        const model = models[0];
-        if (!model) throw new Error("No Copilot model available. Sign in and verify model access in VS Code.");
         plan = await generateGuide({ index: { ...index, scopeLabel: scope }, question, onProgress: progress, mode: message.grounding,
-          sendModel: async prompt => {
-            signal.throwIfAborted();
-            const request = vscode.LanguageModelChatMessage.User(prompt);
-            if (await model.countTokens(request, operation.token.token) > model.maxInputTokens) {
-              throw new Error("This request exceeds the model’s context limit. Choose a smaller page range.");
-            }
-            signal.throwIfAborted();
-            const response = await model.sendRequest([request], {}, operation.token.token);
-            let body = "";
-            for await (const fragment of response.text) {
-              signal.throwIfAborted();
-              body += fragment;
-              if (body.length > 25000) throw new Error("Copilot returned an oversized guide response.");
-            }
-            return body;
-          }
+          sendModel: prompt => askModel(prompt)
         });
         if (version !== await fileVersion(backend)) throw new Error("The PDF changed during analysis. Run it again.");
         plan.recapId = randomUUID();

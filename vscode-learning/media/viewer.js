@@ -931,9 +931,17 @@ function finishTurn(success) {
   });
 }
 
+el("providerPicker").addEventListener("click", () => host.postMessage({ type: "pickProvider" }));
 window.addEventListener("message", (event) => {
   const message = event.data;
   if (!message || typeof message !== "object") return;
+  if (message.type === "provider") {
+    const picker = el("providerPicker");
+    picker.textContent = message.name + " ▾";
+    picker.title = "Choose AI provider · " + message.label;
+    picker.disabled = false;
+    return;
+  }
   if (message.type === "guide-plan") setRecap(message.plan);
   if (["guide-clear", "guide-error", "reader-text-changed"].includes(message.type)) setRecap(null);
   if (message.type === "recap-source") { highlight(message, "guided"); return; }

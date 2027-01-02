@@ -116,7 +116,7 @@ async function groundedAnswer({ prompt, question, sources, mode, sendModel, onRe
       ? "In context, you may add a helpful example or outside explanation. State any assumptions, label uncertainty, and do not attribute this material to the PDF or cite invented references."
       : "Leave context empty. Do not add outside factual information.",
     JSON.stringify(evidence)
-  ], "claims", "draft", "Copilot did not return a readable tutor answer after a format error. Try again.");
+  ], "claims", "draft", "The model did not return a readable tutor answer after a format error. Try again.");
   onTrace?.({ stage: "draft", response: draft });
 
   const candidates = [];
@@ -177,7 +177,7 @@ async function groundedAnswer({ prompt, question, sources, mode, sendModel, onRe
       'Return JSON {"reviews":[{"id":1,"status":"supported|insufficient|contradicted|out-of-scope","evidenceReason":"brief reason","relevance":"direct|off-topic","relevanceReason":"brief reason","scopeConflict":null}],"exampleAccepted":false,"contextAccepted":false}. Only for status out-of-scope, replace null with {"sourceId":"s1","quote":"exact limiting words","reason":"how the candidate extends beyond the restriction"}.',
       JSON.stringify({ question, evidence, candidates: reviewedClaims, example, context })
     ])
-  ], "reviews", "review", "Copilot returned an invalid support assessment. Try again.");
+  ], "reviews", "review", "The model returned an invalid support assessment. Try again.");
   onTrace?.({ stage: "review", response: result });
   const judgments = new Map();
   for (const review of result.reviews) {

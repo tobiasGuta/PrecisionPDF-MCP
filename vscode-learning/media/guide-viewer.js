@@ -153,7 +153,7 @@ function setupGuidedUI({
     panel.hidden = false;
     const echo = el("guideQueryEcho");
     if (echo) { echo.textContent = "“" + question + "”"; echo.hidden = false; }
-    el("guideStatus").textContent = "Exploring related ideas with Copilot…";
+    el("guideStatus").textContent = "Exploring related ideas with AI…";
     const legacyStart = el("guideStart");
     if (legacyStart) legacyStart.disabled = true;
     const legacyCancel = el("guideCancel");
@@ -231,7 +231,7 @@ function setupGuidedUI({
         ? "Local search complete: " + guide.plan.totalMatches + " exact " +
           (guide.plan.totalMatches === 1 ? "match" : "matches") + " on " +
           guide.plan.pageCount + " " + (guide.plan.pageCount === 1 ? "page" : "pages") +
-          " (showing " + guide.plan.shownMatches + "). No Copilot requests."
+          " (showing " + guide.plan.shownMatches + "). No AI requests."
         : "AI review: " + guide.plan.directCount + " direct, " + guide.plan.broaderCount +
           " optional broader, " + guide.plan.rejectedCount + " excluded.";
       el("guideOverviewTitle").textContent = exact ? "Exact-wording search" : "Answer from reviewed direct evidence";

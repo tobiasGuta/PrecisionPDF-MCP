@@ -1,6 +1,7 @@
 "use strict";
 
 const vscode = require("vscode");
+const { chooseProvider, providerFor, restoreChoice, forgetKey } = require("./providers");
 const path = require("node:path");
 const fs = require("node:fs");
 const { readerProcess, fileVersion } = require("./reader_process");
@@ -236,13 +237,28 @@ async function openLearningMode(context, uri, citation) {
     }
   };
 
-  const guided = attachGuidedReading({ vscode, backend, send, load, ocrPages: async () => {
+  let choice = restoreChoice(context);
+  const getProvider = () => providerFor(vscode, context.secrets, choice);
+  const showProvider = () => send({ type: "provider", label: getProvider().label, name: getProvider().name });
+  let choosing = false;
+  async function pickProvider() {
+    if (choosing) return;
+    choosing = true;
+    try {
+      const next = await chooseProvider(vscode, context, choice);
+      if (next) { choice = next; showProvider(); }
+    } catch {
+      vscode.window.showErrorMessage("Could not save the provider. Check VS Code secret storage.");
+    } finally { choosing = false; }
+  }
+
+  const guided = attachGuidedReading({ vscode, getProvider, backend, send, load, ocrPages: async () => {
     if (ocrVersion !== await fileVersion(backend)) return { revision: -1, pages: {} };
     return { revision: ocrRevision, pages: Object.fromEntries([...ocr].map(([page, data]) => [page, data.words])) };
   }, currentPage: () => pageData, panel, tutoringBusy: () => tutor.isBusy() });
 
   tutor = attachTutor({
-    vscode, panel, backend, uv, repo, picked, pins, session, send,
+    vscode, getProvider, panel, backend, uv, repo, picked, pins, session, send,
     currentPage: () => pageData,
     selectedQuote,
     isPageLoading: () => Boolean(pageRequest),
@@ -255,7 +271,7 @@ async function openLearningMode(context, uri, citation) {
     },
   });
 
-  const study = attachStudy({ vscode, state: context.workspaceState, key: path.join(picked.root, picked.filename),
+  const study = attachStudy({ vscode, getProvider, state: context.workspaceState, key: path.join(picked.root, picked.filename),
     send, panel, currentPage: () => pageData, busy: () => tutor.isBusy() || Boolean(pageRequest) || guided.isWorking(),
     checkSource: async source => {
       const current = pageData;
@@ -281,6 +297,7 @@ async function openLearningMode(context, uri, citation) {
 
   panel.webview.onDidReceiveMessage((message) => {
     if (!message || typeof message.type !== "string") return;
+    if (message.type === "pickProvider") { void pickProvider(); return; }
     if (guided.handle(message) || study.handle(message)) return;
     if (message.type === "copyText") {
       if (typeof message.text === "string" && message.text.trim()) copy(message.text.slice(0, 16000));
@@ -348,6 +365,7 @@ async function openLearningMode(context, uri, citation) {
     }
     if (message.type === "speechStop") { recapSerial++; speech.stop(); return; }
     if (message.type === "ready") {
+      showProvider();
       study.publish();
       void (async () => {
         let initial = null;
@@ -439,6 +457,7 @@ async function openLearningMode(context, uri, citation) {
 
 function activate(context) {
   context.subscriptions.push(
+    vscode.commands.registerCommand("precisionpdfLearning.forgetKey", () => forgetKey(vscode, context)),
     vscode.commands.registerCommand("precisionpdfLearning.open", () => openLearningMode(context)),
     vscode.commands.registerCommand("precisionpdfLearning.openFile", uri => openLearningMode(context, uri))
   );

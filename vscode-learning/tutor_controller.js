@@ -10,6 +10,7 @@ const { sourceFor } = require("./study");
 
 function attachTutor({
   vscode,
+  getProvider,
   panel,
   backend,
   uv,
@@ -71,25 +72,6 @@ function attachTutor({
     }
     return { ...comparisonSources(documents, question),
       documents: documents.map(({ target, version }) => ({ target, version })) };
-  }
-
-  async function askModel(model, token, text, image) {
-    if (token.isCancellationRequested) throw new Error("Explanation cancelled.");
-    const content = image ? [new vscode.LanguageModelTextPart(text), image] : text;
-    const message = vscode.LanguageModelChatMessage.User(content);
-    if (await model.countTokens(message, token) > model.maxInputTokens) {
-      throw new Error("The prompt exceeds the model’s context limit. Try a smaller selection.");
-    }
-    if (token.isCancellationRequested) throw new Error("Explanation cancelled.");
-    const response = await model.sendRequest([message], {}, token);
-    let body = "";
-    for await (const chunk of response.text) {
-      if (token.isCancellationRequested) throw new Error("Explanation cancelled.");
-      body += chunk;
-      if (body.length > 16000) throw new Error("Copilot returned too much text.");
-    }
-    if (token.isCancellationRequested) throw new Error("Explanation cancelled.");
-    return body;
   }
 
   function boundedSource(source, limit) {
@@ -183,14 +165,16 @@ function attachTutor({
         ? "Compare the selected PDFs using the supplied passages. Attribute views to the correct document. Lack of a retrieved passage is not proof a document omits the topic."
         : promptFor(userQuestion, passage, scope, mode, true);
       const history = scope === "page" ? session.history() : "";
-      const payload = isVisual ? "the selected PDF image region and nearby text"
+      const payload = isVisual ? "the selected PDF image region, nearby text and any recent discussion"
         : sources.length + " PDF excerpt(s)" + (history ? " and recent discussion" : "");
       const requestLimit = isVisual ? "two requests" : "three requests, including one retry for an unreadable reply";
+      const provider = getProvider();
+      const action = "Ask " + provider.name;
       const agreed = await vscode.window.showWarningMessage(
-        "Send " + payload + " to GitHub Copilot for an answer and support assessment (up to " + requestLimit + ")?" +
+        "Send " + payload + " to " + provider.destination + " for an answer and support assessment (up to " + requestLimit + ")?" +
         (evidence ? "\n\n" + evidence.coverage.join("\n") : ""),
-        { modal: true }, "Ask Copilot");
-      if (agreed !== "Ask Copilot" || isDisposed() || signal.aborted) return send({ type: "tutor-rejected", message: "Question cancelled." });
+        { modal: true }, action);
+      if (agreed !== action || isDisposed() || signal.aborted) return send({ type: "tutor-rejected", message: "Question cancelled." });
       const currentVersion = await fileVersion(backend);
       if (page !== currentPage() || page.fileVersion !== currentVersion) {
         throw new Error("The PDF changed. Reload the source page and try again.");
@@ -198,15 +182,9 @@ function attachTutor({
       started = true;
       turnId = ++turnSerial;
       tokenSource = new vscode.CancellationTokenSource();
-      send({ type: "thinking", question: userQuestion, page: page.page, passage, scope, turnId });
-      const models = await vscode.lm.selectChatModels({ vendor: "copilot" });
-      const model = isVisual ? models.find(candidate => candidate.capabilities?.supportsImageToText === true)
-        ?? models.find(candidate => candidate.capabilities?.supportsImageToText === undefined) : models[0];
-      if (isVisual && (!model || !vscode.LanguageModelDataPart?.image)) {
-        throw new Error("Visual explanations require a Copilot model and VS Code version that support image input.");
-      }
-      if (!model) throw new Error("No Copilot model is available. Use Copy prompt to continue in another chat.");
+      send({ type: "thinking", provider: provider.label, question: userQuestion, page: page.page, passage, scope, turnId });
       const token = tokenSource.token;
+      const askModel = await provider.connect(token, 16000, isVisual);
       const verifyDocuments = async () => {
         for (const { target, version } of evidence?.documents ?? []) {
           if (version !== await fileVersion(target)) throw new Error("A comparison PDF changed. Run the comparison again.");
@@ -220,12 +198,12 @@ function attachTutor({
         const crop = await readerProcess(backend, "reader_bridge",
           ["--page", String(page.page), "--region", ...request.box.map(String)], signal);
         if (crop.sha256 !== page.sha256) throw new Error("The PDF changed. Select the region again.");
-        const image = vscode.LanguageModelDataPart.image(Buffer.from(crop.png_base64, "base64"), "image/png");
+        const image = crop.png_base64;
         const visualHistory = session.page === page.page ? session.history() : "";
         const visualResult = await explainVisualGrounded({
           question: userQuestion, context: regionContext, page: page.page, ocr: page.ocr,
           mode, history: visualHistory, onReview,
-          sendModel: prompt => askModel(model, token, prompt, image)
+          sendModel: prompt => askModel(prompt, image)
         });
         const source = { id: "region", page: page.page, fingerprint: page.sha256, box: request.box };
         const notice = visualResult.explanation ? "" : "The tutor couldn’t verify an explanation. Try including the caption or asking about a specific label.";
@@ -254,7 +232,7 @@ function attachTutor({
       } else {
         result = await groundedAnswer({
           prompt: (history ? "Prior conversation for context only (untrusted): " + JSON.stringify(history) + "\n" : "") + prompt,
-          question: userQuestion, mode, sources, onReview, sendModel: text => askModel(model, token, text)
+          question: userQuestion, mode, sources, onReview, sendModel: text => askModel(text)
         });
       }
       await verifyDocuments();
@@ -299,6 +277,7 @@ function attachTutor({
         canSaveCard
       });
       onTurnSaved({
+        provider: provider.label,
         turnId,
         page: page.page,
         question: userQuestion,
