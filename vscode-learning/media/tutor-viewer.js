@@ -1,6 +1,6 @@
 "use strict";
 
-function setupPrecisionPDFTutor({ el, speechUI, remember, host, isLocked, setControls, onClearContext, onThreadChange, onRetry = () => {}, onAnswerHint = () => {} }) {
+function setupPrecisionPDFTutor({ el, speechUI, remember, host, isLocked, setControls, onClearContext, onThreadChange, onRetry = () => {}, onAnswerHint = () => {}, onAssist = () => {} }) {
   let answerText = "";
   let activeAnswer = null;
   let activeTurn = null;
@@ -76,6 +76,7 @@ function setupPrecisionPDFTutor({ el, speechUI, remember, host, isLocked, setCon
     actions.className = "turn-actions";
     const turn = {
       turnId: message.turnId,
+      page: message.page,
       question: message.question,
       scope: message.scope,
       text: "",
@@ -165,13 +166,28 @@ function setupPrecisionPDFTutor({ el, speechUI, remember, host, isLocked, setCon
       activeAnswer.appendChild(note);
     }
     const blockPattern = /^(?:#{1,4}\s+|`{3,}|~{3,}|[-*+]\s+|\d+\.\s+|>\s?)/;
+    const preview = document.createElement("blockquote");
+    preview.className = "citation-preview";
+    preview.hidden = true;
     for (const claim of message.claims) {
       const buttons = claim.sources.map(source => {
         const button = document.createElement("button");
         button.className = "citation-pill";
         button.textContent = (source.document ? source.document + " · " : "") +
           "PDF page " + source.page + (source.region ? " · Image region" : source.ocr ? " · OCR" : "");
-        if (source.quote) button.title = source.quote;
+        if (source.quote) {
+          const show = () => {
+            preview.textContent = button.textContent + "  ·  “" + source.quote + "”";
+            preview.hidden = false;
+            button.closest(".claim-block, p")?.after(preview);
+          };
+          const hide = () => { preview.hidden = true; };
+          button.addEventListener("focus", show);
+          button.addEventListener("blur", hide);
+          button.addEventListener("mouseenter", show);
+          button.addEventListener("mouseleave", hide);
+          button.addEventListener("keydown", event => { if (event.key === "Escape") hide(); });
+        }
         button.addEventListener("click", () => {
           if (isLocked()) return;
           remember();
@@ -239,6 +255,30 @@ function setupPrecisionPDFTutor({ el, speechUI, remember, host, isLocked, setCon
       callout.append(heading, body);
       activeAnswer.appendChild(callout);
     }
+    const turn = activeTurn;
+    const actions = document.createElement("div");
+    actions.className = "answer-actions";
+    function offer(action, label) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.addEventListener("click", () => {
+        if (!isLocked()) onAssist(action, turn, message);
+      });
+      actions.appendChild(button);
+    }
+    if (turn && message.notice && turn.scope !== "comparison") {
+      const coverage = document.createElement("p");
+      coverage.className = "hint";
+      coverage.textContent = "Checked " + (SCOPE_LABELS[turn.scope] || "supplied evidence") +
+        (turn.scope === "pins" ? "." : " on page " + turn.page + ".") + " Other passages may contain the answer.";
+      activeAnswer.appendChild(coverage);
+      if (message.searchTerm) offer("find", "Find “" + message.searchTerm + "” in PDF");
+      if (message.mode !== "socratic") offer("guide", "Ask whole PDF");
+    }
+    if (turn && message.needsImage) offer("crop", "Select region to check visual details");
+    if (turn && message.followUp) offer("follow", message.followUp);
+    if (actions.childElementCount) activeAnswer.appendChild(actions);
     if (message.hint) {
       const socratic = document.createElement("div");
       socratic.className = "turn-callout turn-callout-socratic";

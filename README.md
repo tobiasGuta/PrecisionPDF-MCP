@@ -2,7 +2,7 @@
 
 A local PDF toolkit with an MCP server for reviewable PDF annotations and an optional VS Code Learning Mode extension for reading, exact document search, and AI-assisted explanations.
 
-> **Development build** · Learning Mode 0.9.0 adds a provider menu and PDF First mode. Use the [matching branch setup](vscode-learning/README.md#install-in-normal-vs-code-on-fedora-local-vsix). The source checkout also provides a separate [read-only MCP server](#read-only-mcp-for-antigravity-and-codex).
+> **Development build** · Learning Mode 0.9.1 adds [teaching levels, Copilot model selection and source previews](vscode-learning/README.md#adjust-how-the-tutor-explains). Use the [matching branch setup](vscode-learning/README.md#install-in-normal-vs-code-on-fedora-local-vsix). The source checkout also provides a separate [read-only MCP server](#read-only-mcp-for-antigravity-and-codex).
 
 ## Features
 

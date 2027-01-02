@@ -48,7 +48,45 @@ let recap = null;
 let recapIndex = 0;
 const tutorUI = globalThis.setupPrecisionPDFTutor({
   el, speechUI, remember, host,
-  isLocked: () => loading || answering,
+  isLocked: () => loading || answering || guiding,
+  onAssist: (action, turn, options) => {
+    if (action === "find") {
+      if (el("findBar").hidden) el("findToggle").click();
+      el("findQuery").value = options.searchTerm;
+      el("findForm").requestSubmit();
+      return;
+    }
+    if (action !== "guide" && page?.page !== turn.page) {
+      el("threadStatus").textContent = "Return to page " + turn.page + " to continue this question.";
+      return;
+    }
+    const question = action === "follow" ? options.followUp : turn.question;
+    const draft = el("question").value.trim();
+    if (draft && draft !== question && draft !== turn.question) {
+      el("threadStatus").textContent = "Finish or clear your current draft first.";
+      return;
+    }
+    el("question").value = question;
+    if (options.mode) el("tutorGrounding").value = options.mode;
+    if (options.level) el("tutorLevel").value = options.level;
+    if (action === "guide") {
+      el("tutorScope").value = "guide-all";
+      el("guideApproach").value = "guided";
+    } else {
+      el("tutorScope").value = action === "crop" ? "visual" : turn.scope;
+    }
+    selectScope();
+    resizeQuestion();
+    if (action === "crop") {
+      setRegionMode(true);
+      el("threadStatus").textContent = "Draw a box around the relevant part of the page, then choose Explain.";
+    } else if (action === "guide" && question.length <= 800) {
+      el("ask").click();
+    } else {
+      if (action === "guide") el("threadStatus").textContent = "Shorten the question to 800 characters for Guided Reading.";
+      el("question").focus();
+    }
+  },
   setControls: () => setControls(),
   onClearContext: preserveSelection => {
     if (!preserveSelection) currentContext = "";
@@ -207,6 +245,7 @@ function selectScope() {
     el("guideLast").value = page.page;
   }
   el("tutorGrounding").disabled = exact;
+  el("tutorLevel").disabled = exact;
   const hideCopy = scope === "visual" || scope === "comparison" || guided;
   el("copy").disabled = hideCopy;
   el("copy").hidden = hideCopy;
@@ -420,26 +459,26 @@ function updateStarterCards() {
   let specs;
   if (region) {
     specs = [
-      { title: "Walk through diagram", desc: "Explain the visible steps and flow", prompt: "Walk through what this figure shows step by step.", scope: "visual", grounding: "strict" },
-      { title: "Explain labels & axes", desc: "Break down every visible label or symbol", prompt: "Explain the key labels, axes, and symbols in this figure.", scope: "visual", grounding: "strict" },
-      { title: "Compare with broader context", desc: "Visual facts plus separate background", prompt: "Explain what this figure shows and compare it with related concepts.", scope: "visual", grounding: "contextual" },
+      { title: "Walk through diagram", desc: "Explain the visible steps and flow", prompt: "Walk through what this figure shows step by step.", scope: "visual" },
+      { title: "Explain labels & axes", desc: "Break down every visible label or symbol", prompt: "Explain the key labels, axes, and symbols in this figure.", scope: "visual" },
+      { title: "Check assumptions", desc: "Separate visible details from inference", prompt: "What does the selected region establish, and what remains uncertain?", scope: "visual" },
       { title: "Check understanding", desc: "Practice recall on this page", action: "study" },
     ];
   } else if (passage) {
     const canDefine = passage.length <= 120 && passage.trim().split(/\s+/).length <= 12;
     specs = [
-      { title: "Explain simply", desc: "Plain language with a practical example", prompt: "Explain this passage simply, with a practical example.", scope: "selection", grounding: "strict" },
+      { title: "Explain simply", desc: "Plain language with a practical example", prompt: "Explain this passage simply, with a practical example.", scope: "selection" },
       { title: "Check understanding", desc: "Quiz yourself on this selection", action: "study" },
       { title: "Pin for comparison", desc: "Keep this quote while reading ahead", action: "pin" },
       canDefine
         ? { title: "Find definition", desc: "Look up this term in the PDF", action: "define" }
-        : { title: "Summarize passage", desc: "Distill the core point concisely", prompt: "Summarize the core point of this passage concisely.", scope: "selection", grounding: "strict" },
+        : { title: "Summarize passage", desc: "Distill the core point concisely", prompt: "Summarize the core point of this passage concisely.", scope: "selection" },
     ];
   } else {
     specs = [
-      { title: "Explain with example", desc: "Break down this page clearly", prompt: "Explain the main concept on this page simply, with a practical example.", scope: "page", grounding: "strict" },
-      { title: "Key takeaways", desc: "Extract core ideas and definitions", prompt: "Summarize the main ideas and key terms on this page.", scope: "page", grounding: "strict" },
-      { title: "Analyze whole PDF", desc: "Source-verified tour across all pages", prompt: "What are the main ideas in this document?", scope: "guide-all", grounding: "strict" },
+      { title: "Explain with example", desc: "Break down this page clearly", prompt: "Explain the main concept on this page simply, with a practical example.", scope: "page" },
+      { title: "Key takeaways", desc: "Extract core ideas and definitions", prompt: "Summarize the main ideas and key terms on this page.", scope: "page" },
+      { title: "Analyze whole PDF", desc: "Source-verified tour across all pages", prompt: "What are the main ideas in this document?", scope: "guide-all" },
       { title: "Check understanding", desc: "Practice recall on this page", action: "study" },
     ];
   }
@@ -449,11 +488,9 @@ function updateStarterCards() {
     delete card.dataset.action;
     delete card.dataset.prompt;
     delete card.dataset.scope;
-    delete card.dataset.grounding;
     if (spec.action) card.dataset.action = spec.action;
     if (spec.prompt) card.dataset.prompt = spec.prompt;
     if (spec.scope) card.dataset.scope = spec.scope;
-    if (spec.grounding) card.dataset.grounding = spec.grounding;
     const titleEl = card.querySelector(".starter-title");
     const descEl = card.querySelector(".starter-desc");
     if (titleEl) titleEl.textContent = spec.title;
@@ -857,9 +894,6 @@ document.querySelectorAll(".starter-card").forEach(card => {
       el("tutorScope").value = card.dataset.scope;
       selectScope();
     }
-    if (card.dataset.grounding) {
-      el("tutorGrounding").value = card.dataset.grounding;
-    }
     if (card.dataset.prompt) {
       el("question").value = card.dataset.prompt;
       resizeQuestion();
@@ -893,12 +927,16 @@ el("ask").addEventListener("click", () => {
     el("threadStatus").textContent = "Drag a box around a graph, figure, or equation on the PDF first.";
     return;
   }
+  if (!page.words.length && scope === "page" && !el("pins").childElementCount) {
+    el("threadStatus").textContent = "This page has no selectable words. Use OCR this page or select an image region.";
+    return;
+  }
   answering = true;
   tutorUI.resetTurnState();
   el("question").readOnly = true;
   el("stopAsk").hidden = false;
   setControls();
-  host.postMessage({ type: "ask", ...requestSource(), scope, grounding: el("tutorGrounding").value, question,
+  host.postMessage({ type: "ask", level: el("tutorLevel").value, ...requestSource(), scope, grounding: el("tutorGrounding").value, question,
     ...(scope === "visual" ? { box: region } : {}) });
 });
 el("question").addEventListener("keydown", (event) => {

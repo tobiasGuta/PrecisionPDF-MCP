@@ -1,5 +1,7 @@
 "use strict";
 
+const { teachingStyle } = require("./teaching");
+
 // Guided Reading never accepts AI-supplied coordinates or arbitrary actions.
 // Only exact IDs from the read-only local index can be highlighted.
 const MAX_BATCH_CHARS = 14500;
@@ -81,7 +83,7 @@ function candidatePrompt(question, batch, count, total) {
   ].join("\n");
 }
 
-function synthesisPrompt(question, candidates, pages, scopeLabel, mode) {
+function synthesisPrompt(question, candidates, pages, scopeLabel, mode, level) {
   return [
     "Compose a carefully sourced guided reading using " + (scopeLabel || ("a " + pages + "-page PDF")) + ".",
     "Question: " + JSON.stringify(String(question).slice(0, 800)),
@@ -99,7 +101,7 @@ function synthesisPrompt(question, candidates, pages, scopeLabel, mode) {
     "Do not use 'directly addresses', 'proves', or 'answers' when describing a broader link.",
     "Explain why EACH chosen quote supports its classification. Omit dubious associations.",
     "Teach the idea: unpack a mechanism, assumption, distinction, or implication that answers the question.",
-    "Use the depth requested by the learner. If none is specified, start with the simplest accurate explanation.",
+    teachingStyle(level),
     "Separate what the document states from any inference or illustrative example. Name any missing evidence.",
     "When passages differ, explain the conditions or limits of the comparison. Preserve unresolved disagreements.",
     "Avoid repeated passages and paraphrases that add no reasoning.",
@@ -185,7 +187,7 @@ function declaredRelevance(value, fallback = "") {
   return RELEVANCE.has(value) ? value : fallback;
 }
 
-async function generateGuide({ index, question, sendModel, onProgress, mode }) {
+async function generateGuide({ level, index, question, sendModel, onProgress, mode }) {
   const batches = partitionEvidence(index);
   const evidenceById = new Map(index.excerpts.map(e => [e.id, e]));
   const candidates = new Map();
@@ -211,7 +213,7 @@ async function generateGuide({ index, question, sendModel, onProgress, mode }) {
   }
   if (!candidates.size) throw new Error("No sufficiently relevant source references were returned.");
   onProgress?.("Drafting source-linked explanations…");
-  const final = readModelJson(await sendModel(synthesisPrompt(query, [...candidates.values()], index.pages, index.scopeLabel, mode)));
+  const final = readModelJson(await sendModel(synthesisPrompt(query, [...candidates.values()], index.pages, index.scopeLabel, mode, level)));
   if (!Array.isArray(final.steps)) throw new Error("The model returned an invalid guided explanation.");
   const used = new Set();
   const proposed = [];

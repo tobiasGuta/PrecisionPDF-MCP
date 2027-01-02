@@ -129,7 +129,7 @@ function setupGuidedUI({
     onBusyChange(true);
     onVisibilityChange();
     remember();
-    host.postMessage({ type: "guideStart", question: trimmed, approach, grounding: grounding || getGrounding(), ...scope() });
+    host.postMessage({ type: "guideStart", question: trimmed, approach, level: el("tutorLevel")?.value, grounding: grounding || getGrounding(), ...scope() });
     return true;
   }
 
@@ -161,7 +161,7 @@ function setupGuidedUI({
     onBusyChange(true);
     onVisibilityChange();
     remember();
-    host.postMessage({ type: "guideRelated", question, grounding: getGrounding(), ...scope() });
+    host.postMessage({ type: "guideRelated", question, level: el("tutorLevel")?.value, grounding: getGrounding(), ...scope() });
   });
   el("guideCancel")?.addEventListener("click", () => {
     host.postMessage({ type: "guideCancel" });

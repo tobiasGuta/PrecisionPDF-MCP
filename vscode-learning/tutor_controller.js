@@ -202,7 +202,7 @@ function attachTutor({
         const visualHistory = session.page === page.page ? session.history() : "";
         const visualResult = await explainVisualGrounded({
           question: userQuestion, context: regionContext, page: page.page, ocr: page.ocr,
-          mode, history: visualHistory, onReview,
+          mode, level: request.level, history: visualHistory, onReview,
           sendModel: prompt => askModel(prompt, image)
         });
         const source = { id: "region", page: page.page, fingerprint: page.sha256, box: request.box };
@@ -232,7 +232,7 @@ function attachTutor({
       } else {
         result = await groundedAnswer({
           prompt: (history ? "Prior conversation for context only (untrusted): " + JSON.stringify(history) + "\n" : "") + prompt,
-          question: userQuestion, mode, sources, onReview, sendModel: text => askModel(text)
+          question: userQuestion, mode, level: request.level, sources, onReview, sendModel: text => askModel(text)
         });
       }
       await verifyDocuments();
@@ -245,7 +245,7 @@ function attachTutor({
       if (!isVisual && !isComparison) {
         primarySource = citations.find(c => Number.isInteger(c.start_word) && Number.isInteger(c.end_word)) || sources[0] || null;
       }
-      const canSaveCard = Boolean(primarySource && !isComparison);
+      const canSaveCard = Boolean(primarySource && result.claims.length && !isComparison);
       const cardDraft = canSaveCard ? { source: primarySource, question: userQuestion, answer: result.text } : null;
       answers.set(turnId, {
         text: result.text,
@@ -262,8 +262,15 @@ function attachTutor({
       const limited = Boolean(result.limited);
       const truncated = Boolean(!evidence && sources.some(source => source.truncated));
       const hint = result.hint || "";
+      const assistance = {
+        followUp: result.followUp || "",
+        needsImage: Boolean(result.needsImage && ["page", "selection"].includes(scope)),
+        searchTerm: result.notice && !isComparison ? result.searchTerm || "" : "",
+        mode, level: request.level
+      };
       send({
         type: "tutor-answer",
+        ...assistance,
         turnId,
         text: result.text,
         notice: result.notice,
@@ -277,6 +284,7 @@ function attachTutor({
         canSaveCard
       });
       onTurnSaved({
+        ...assistance,
         provider: provider.label,
         turnId,
         page: page.page,

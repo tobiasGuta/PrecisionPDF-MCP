@@ -27,7 +27,15 @@ async function chooseProvider(vscode, context, current) {
   if (!item) return;
   const { id } = item;
   const choice = { id };
-  if (id !== "copilot") {
+  if (id === "copilot") {
+    const models = await vscode.lm.selectChatModels({ vendor: "copilot" });
+    const selected = await vscode.window.showQuickPick([
+      { label: "Automatic", description: "Choose an available model for each request" },
+      ...models.filter(m => m.id).map(m => ({ label: m.name || m.id, description: m.id, model: m.id }))
+    ], { title: "Choose a Copilot model" });
+    if (!selected) return;
+    if (selected.model) choice.model = selected.model;
+  } else {
     const model = await vscode.window.showInputBox({
       title: item.label + " model ID", prompt: "Enter the model ID from your provider or local installation",
       value: current.id === id ? current.model : "",
@@ -57,9 +65,11 @@ function check(token) {
   if (token.isCancellationRequested) throw new Error("Request cancelled.");
 }
 
-async function copilot(vscode, token, limit, visual) {
-  const models = await vscode.lm.selectChatModels({ vendor: "copilot" });
+async function copilot(vscode, token, limit, visual, selectedId) {
+  const available = await vscode.lm.selectChatModels({ vendor: "copilot" });
+  const models = selectedId ? available.filter(m => m.id === selectedId) : available;
   check(token);
+  if (selectedId && !models.length) throw new Error("The selected Copilot model is unavailable. Choose another model.");
   const model = visual ? models.find(m => m.capabilities?.supportsImageToText === true)
     ?? models.find(m => m.capabilities?.supportsImageToText === undefined) : models[0];
   if (!model || (visual && !vscode.LanguageModelDataPart?.image)) {
@@ -165,13 +175,13 @@ async function sendHttp(fetchImpl, choice, request, token, limit) {
 function providerFor(vscode, secrets, { id, model } = { id: "copilot" }, fetchImpl = globalThis.fetch) {
   if (!Object.hasOwn(names, id) || (id !== "copilot" && !validModel(id, model))) throw new Error("Invalid PDF provider or model.");
   const choice = { id, model };
-  const label = id === "copilot" ? names[id] : names[id] + " · " + model;
+  const label = !model ? names[id] : names[id] + " · " + model;
   const destination = id === "ollama" ? label + " (your server may use a cloud model)" : label;
   return {
     label, destination, name: names[id],
     async connect(token, limit, visual = false) {
       check(token);
-      if (id === "copilot") return copilot(vscode, token, limit, visual);
+      if (id === "copilot") return copilot(vscode, token, limit, visual, model);
       const key = needsKey(id) ? await secrets.get(keyName(id)) : undefined;
       if (needsKey(id) && !key) throw new Error("Choose " + names[id] + " again to enter an API key.");
       check(token);

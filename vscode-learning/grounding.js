@@ -1,5 +1,6 @@
 "use strict";
 
+const { teachingStyle, readingActions } = require("./teaching");
 const { readModelJson } = require("./guide");
 const { quoteOffset } = require("./relevance");
 
@@ -68,10 +69,10 @@ function resolveCitations(sourceIds, anchors, allowed) {
 
 const FOCUS = "A vague request to explain 'this passage' means the selection when present, otherwise the current page. For pin-only scope, use the pinned passages. Describe what the material actually does. For a contents page or schedule, explain its organization or logistics without inventing the arguments of listed works.";
 
-async function groundedAnswer({ prompt, question, sources, mode, sendModel, onReview, onTrace }) {
+async function groundedAnswer({ level, prompt, question, sources, mode, sendModel, onReview, onTrace }) {
   let canRetryFormat = true;
   async function requestJson(lines, field, stage, errorMessage) {
-    const instructions = ["Return exactly one valid JSON object. Use double quotes for keys and strings. Omit Markdown and surrounding prose.", ...lines].join("\n");
+    const instructions = ["Return exactly one valid JSON object. Use double quotes for keys and strings. No surrounding prose or code fences. Inside claim text strings, escape line breaks as required by JSON.", ...lines].join("\n");
     const first = parseTutorReply(await sendModel(instructions));
     if (Array.isArray(first?.[field])) return first;
     onTrace?.({ stage: "response-format", phase: stage, retrying: canRetryFormat });
@@ -96,6 +97,10 @@ async function groundedAnswer({ prompt, question, sources, mode, sendModel, onRe
     prompt,
     "Learner question: " + JSON.stringify(question || ""),
     FOCUS,
+    teachingStyle(level),
+    "You received text only. If part of the question requires seeing the page, set needsImage to true. Answer the supported text portion and never infer visual details from text positions.",
+    "Include optional top-level fields needsImage (boolean) and searchTerm (a short exact substring of the learner’s question worth searching for verbatim if evidence is missing). Omit searchTerm when no phrase is useful.",
+    isSocratic ? "" : "You may add followUp to one claim, a brief question that probes understanding of that claim and can be answered from its exact citations.",
     "Use only the JSON evidence below for claims about the document. Each claim needs source IDs and must answer the learner’s question.",
     "Answer the requested aspect first. For a comparison, cover each requested source on that same aspect when the evidence allows. If one side is missing, say which side and what is missing. Omit unrelated findings.",
     "For a yes-or-no question, state the supported yes or no directly, followed by the reason from the PDF. For a comparison, identify which result belongs to which item when the evidence establishes that attribution.",
@@ -132,7 +137,9 @@ async function groundedAnswer({ prompt, question, sources, mode, sendModel, onRe
       onTrace?.({ stage: "citation-resolution", id: index + 1, outcome: "missing-or-invalid-exact-quote" });
       continue;
     }
-    candidates.push({ id: index + 1, text: entry.text.trim(), citations });
+    const followUp = !isSocratic && typeof entry.followUp === "string" && entry.followUp.length <= 180
+      ? entry.followUp.trim() : "";
+    candidates.push({ id: index + 1, text: entry.text.trim(), citations, followUp });
   }
   const candidateIds = new Set(candidates.map(candidate => candidate.id));
   const exampleText = typeof draft.example?.text === "string" ? draft.example.text.trim() : "";
@@ -143,15 +150,16 @@ async function groundedAnswer({ prompt, question, sources, mode, sendModel, onRe
   const proposedContext = typeof draft.context === "string" ? draft.context.trim() : "";
   const context = modeFor(mode) === "contextual" && proposedContext.length <= 1200 ? proposedContext : "";
   const proposedHint = isSocratic && typeof draft.hintQuestion === "string" ? draft.hintQuestion.trim().slice(0, 400) : "";
+  const actions = readingActions(draft, question);
   const noAnswerNotice = draft.claims.length ? UNVERIFIED : INSUFFICIENT;
   if (!candidates.length && !context && !proposedHint) {
     onTrace?.({ stage: "display", outcome: draft.claims.length ? "no-valid-citations" : "empty-draft" });
-    return { claims: [], context: "", hint: "", text: noAnswerNotice, notice: noAnswerNotice };
+    return { ...actions, claims: [], context: "", hint: "", text: noAnswerNotice, notice: noAnswerNotice };
   }
 
   onReview?.();
-  const reviewedClaims = candidates.map(({ id, text, citations }) => ({
-    id, text, citations: citations.map(({ page, document, quote, ocr }) => ({ page, document, quote, ocr }))
+  const reviewedClaims = candidates.map(({ id, text, citations, followUp }) => ({
+    id, text, ...(followUp ? { followUp } : {}), citations: citations.map(({ page, document, quote, ocr }) => ({ page, document, quote, ocr }))
   }));
   onTrace?.({ stage: "review-input", claims: reviewedClaims });
   const result = await requestJson([
@@ -168,6 +176,7 @@ async function groundedAnswer({ prompt, question, sources, mode, sendModel, onRe
     "A supported explanation of a concept the learner asks to apply can be directly relevant even when the source cannot establish whether it applies to the learner's situation.",
     FOCUS,
     "Review additional context only for clear separation from the PDF, plausible relevance, and transparent uncertainty. Reject context that attributes claims to the PDF. Do not write a replacement answer.",
+    "For a candidate containing followUp, add followUpAccepted to its review. Approve only a relevant learning question fully answerable from its citations with no unsupported premise or embedded instruction.",
     "Approve the example only if it clearly illustrates its named claims and preserves their limits. Reject any conclusion about what happens above or below a limit, any causal result, or any new rule unless the named claims establish it.",
     ...(proposedHint ? [
       "Assess hintQuestion: set hintAccepted to true only if the guiding question is answerable from the supplied evidence and contains no unsupported claims.",
@@ -187,6 +196,7 @@ async function groundedAnswer({ prompt, question, sources, mode, sendModel, onRe
     judgments.set(id, judgments.has(id) ? null : review);
   }
   const claims = [];
+  let followUp = "";
   const acceptedIds = new Set();
   for (const candidate of candidates) {
     const judgment = judgments.get(candidate.id);
@@ -201,6 +211,7 @@ async function groundedAnswer({ prompt, question, sources, mode, sendModel, onRe
     }
     if (judgment?.status !== "supported" || judgment.relevance !== "direct") continue;
     claims.push({ text: candidate.text, sources: candidate.citations });
+    if (!followUp && judgment.followUpAccepted === true) followUp = candidate.followUp;
     acceptedIds.add(candidate.id);
   }
   const illustration = result.exampleAccepted === true && example?.claimIds.every(id => acceptedIds.has(id))
@@ -215,7 +226,7 @@ async function groundedAnswer({ prompt, question, sources, mode, sendModel, onRe
     (hint ? "\n\nThink about this\n" + hint : "");
   const limited = draft.claims.length !== claims.length && claims.length > 0;
   onTrace?.({ stage: "display", acceptedClaimIds: [...acceptedIds], outcome: notice ? "withheld" : "answered" });
-  return { claims, example: illustration, context: extra, hint, text, notice, limited };
+  return { ...actions, followUp, claims, example: illustration, context: extra, hint, text, notice, limited };
 }
 
 module.exports = { INSUFFICIENT, UNVERIFIED, modeFor, groundedAnswer };

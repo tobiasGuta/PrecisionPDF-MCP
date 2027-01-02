@@ -7,7 +7,7 @@ not alter the MCP server or any annotations.
 
 ## Install in normal VS Code on Fedora (local VSIX)
 
-This is the 0.9.0 development build. Use the matching backend from this branch. For a tagged release, use its matching tag and VSIX.
+This is the 0.9.1 development build. Use the matching backend from this branch. For a tagged release, use its matching tag and VSIX.
 
 1. Run these commands in a new directory with Python 3.11+ and uv installed.
 
@@ -37,6 +37,14 @@ Each confirmation names the destination. Page chat may send recent discussion, i
 
 For ChatGPT without API setup, use **Copy** in the composer and paste the prompt into a chat after checking the included text. External answers do not go through Learning Mode’s automated checks.
 
+### Adjust how the tutor explains
+
+- Click **Copilot** in the provider menu to use **Automatic** or pick a model from VS Code’s current list. A named model must still be available and support the requested input. Change the selection if access changes.
+- Choose **Adaptive**, **Beginner**, **Intermediate** or **Advanced** in the composer. This changes the teaching instructions for text, image regions and Guided Reading. It preserves the evidence rules. Starter cards respect the selected mode.
+- Hover over a text citation or focus it with the keyboard to preview its source. Press Escape to dismiss the preview. Click to jump to the passage.
+- The tutor can suggest a follow-up tied to a reviewed claim. Select it to prepare a new question, then edit or send it. When the answer depends on an unseen visual, the tutor can offer region selection. Choose the area and approve the request before an image is sent.
+- If evidence is insufficient, check which scope was reviewed. **Find** searches locally for a phrase from your question when one is suggested. **Ask whole PDF** starts Guided Reading with its usual confirmation and size limits. Use a page range for longer documents. Availability depends on the scope, mode and model response.
+
 ### Build from source
 
 With Node.js 22 or later, run these commands from the repository root.
@@ -46,7 +54,7 @@ cd vscode-learning
 npm install
 npm test
 npm run package:vsix
-code --install-extension precisionpdf-learning-0.9.0.vsix
+code --install-extension precisionpdf-learning-0.9.1.vsix
 ```
 
 ## Reading a PDF

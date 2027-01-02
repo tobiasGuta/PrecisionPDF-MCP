@@ -218,6 +218,17 @@ main.reading-only .pane-resizer { display: none; }
 .turn-answer pre code { background: transparent; padding: 0; }
 .turn-answer blockquote { margin: 0; padding: 4px 10px; border-left: 2px solid var(--vscode-textBlockQuote-border, var(--line)); color: var(--vscode-descriptionForeground, var(--muted)); }
 .turn-answer .inline-math, .turn-answer .display-math { font-family: var(--vscode-editor-font-family, monospace); }
+.answer-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.answer-actions button {
+  white-space: normal; height: auto; padding: 5px 9px; text-align: left;
+  overflow-wrap: anywhere; max-width: 100%; border: 1px solid var(--line);
+  background: var(--surface); color: var(--vscode-textLink-foreground, #70baff);
+}
+.answer-actions button:hover { border-color: var(--focus); }
+.turn-answer .citation-preview {
+  margin: 3px 0; padding: 7px 10px; background: var(--panel);
+  font-size: 12px; max-height: 10em; overflow: auto; white-space: pre-wrap;
+}
 .turn-answer .error { color: var(--vscode-errorForeground, #f48771); }
 .turn-notice { font-size: 12px; color: var(--muted); font-style: italic; }
 .citation-pill {

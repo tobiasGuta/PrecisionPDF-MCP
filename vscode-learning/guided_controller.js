@@ -140,7 +140,7 @@ function attachGuidedReading({ vscode, getProvider, backend, send, load, current
         if (version !== await fileVersion(backend)) throw new Error("The PDF changed. Run the analysis again.");
         const askModel = await provider.connect(operation.token.token, 25000);
         signal.throwIfAborted();
-        plan = await generateGuide({ index: { ...index, scopeLabel: scope }, question, onProgress: progress, mode: message.grounding,
+        plan = await generateGuide({ index: { ...index, scopeLabel: scope }, question, onProgress: progress, mode: message.grounding, level: message.level,
           sendModel: prompt => askModel(prompt)
         });
         if (version !== await fileVersion(backend)) throw new Error("The PDF changed during analysis. Run it again.");
